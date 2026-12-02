@@ -50,6 +50,7 @@ type UserRow struct {
 	Email        string
 	Role         string
 	PasswordHash string
+	Password     string     // raw password; hashed when PasswordHash is empty
 	DeletedAt    *time.Time // set to soft-delete the user
 }
 
@@ -60,11 +61,20 @@ type UserRow struct {
 func (u *UserFixture) SeedUser(t *testing.T, row UserRow) *model.User {
 	t.Helper()
 
+	passwordHash := row.PasswordHash
+	if passwordHash == "" && row.Password != "" {
+		hash, err := helpers.HashPassword(row.Password)
+		if err != nil {
+			t.Fatalf("hash seed password: %v", err)
+		}
+		passwordHash = hash
+	}
+
 	user := &model.User{
 		ExternalID: uuid.NewString(),
 		Username:   orDefault(row.Username, "user-"+shortID()),
 		Email:      orDefault(row.Email, "user-"+shortID()+"@example.test"),
-		Password:   orDefault(row.PasswordHash, "unused"),
+		Password:   orDefault(passwordHash, "unused"),
 		FullName:   "Test User",
 		Role:       orDefault(row.Role, "User"),
 		DeletedAt:  row.DeletedAt,
@@ -93,11 +103,12 @@ func (u *UserFixture) SeedUsers(t *testing.T, rows []UserRow) []*model.User {
 // RefreshTokenRow describes one refresh token. Empty fields fall back to
 // defaults: random token and family, expiring in one hour, not used.
 type RefreshTokenRow struct {
-	UserID   uint
-	Token    string // raw token; it is hashed before being stored
-	Family   string
-	ExpireAt time.Time
-	UsedAt   *time.Time
+	UserID    uint
+	Token     string // raw token; it is hashed before being stored
+	Family    string
+	ExpireAt  time.Time
+	UsedAt    *time.Time
+	RevokedAt *time.Time
 }
 
 // SeedRefreshToken creates one refresh token.
@@ -119,6 +130,7 @@ func (u *UserFixture) SeedRefreshToken(t *testing.T, row RefreshTokenRow) *model
 		TokenHash: helpers.HashToken(orDefault(row.Token, uuid.NewString())),
 		ExpireAt:  &expireAt,
 		UsedAt:    row.UsedAt,
+		RevokedAt: row.RevokedAt,
 		Timestamp: &model.Timestamp{
 			CreatedTs:     currTime,
 			LastUpdatedTs: currTime,
@@ -138,4 +150,67 @@ func (u *UserFixture) SeedRefreshTokens(t *testing.T, rows []RefreshTokenRow) []
 		tokens = append(tokens, u.SeedRefreshToken(t, row))
 	}
 	return tokens
+}
+
+// =====================================================================
+// FCM tokens
+// =====================================================================
+
+// FcmTokenRow describes one FCM token owned by a user.
+type FcmTokenRow struct {
+	UserID uint
+	Token  string
+}
+
+// SeedFcmTokens creates one FCM token per row, in order.
+func (u *UserFixture) SeedFcmTokens(t *testing.T, rows []FcmTokenRow) []*model.FcmToken {
+	t.Helper()
+
+	currTime, err := helpers.TimeNow()
+	if err != nil {
+		currTime = time.Now()
+	}
+	tokens := make([]*model.FcmToken, 0, len(rows))
+	for _, row := range rows {
+		token := &model.FcmToken{
+			UserID:   row.UserID,
+			FcmToken: row.Token,
+			Timestamp: &model.Timestamp{
+				CreatedTs:     currTime,
+				LastUpdatedTs: currTime,
+			},
+		}
+		mustCreate(t, u.db, token, "fcm token")
+		tokens = append(tokens, token)
+	}
+	return tokens
+}
+
+// =====================================================================
+// Admin privilege groups
+// =====================================================================
+
+// SeedAdminPrivilegeGroup assigns an existing privilege group to a user.
+func (u *UserFixture) SeedAdminPrivilegeGroup(t *testing.T, userID uint, group string) {
+	t.Helper()
+	mustCreate(t, u.db, &model.UserPrivilegeGroup{UserID: userID, PrivilegeGroupCode: group}, "user privilege group")
+}
+
+// =====================================================================
+// Roles
+// =====================================================================
+
+// SeedRole creates a user role that Register accepts.
+func (u *UserFixture) SeedRole(t *testing.T, code string) {
+	t.Helper()
+
+	currTime, err := helpers.TimeNow()
+	if err != nil {
+		currTime = time.Now()
+	}
+	mustCreate(t, u.db, &model.Role{
+		Code:        code,
+		Description: code,
+		Timestamp:   &model.Timestamp{CreatedTs: currTime, LastUpdatedTs: currTime},
+	}, "role")
 }
