@@ -3,7 +3,10 @@ package service_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 
 	"gorm.io/gorm"
@@ -19,6 +22,9 @@ import (
 type permissionCalls struct {
 	rows, queries, creates int
 	created                any
+	rowArgs                [][]any
+	queryArgs              [][]any
+	querySQL               []string
 }
 
 type permissionTestDB struct {
@@ -42,12 +48,27 @@ func newPermissionTestDB(t *testing.T) *permissionTestDB {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := db.Callback().Row().After("gorm:row").Register("test:permission_row_input", func(tx *gorm.DB) {
+		if f.active {
+			f.calls.rowArgs = append(f.calls.rowArgs, slices.Clone(tx.Statement.Vars))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Callback().Query().Before("gorm:query").Register("test:permission_query", func(tx *gorm.DB) {
 		if f.active {
 			f.calls.queries++
 			if f.fail == "query" || (f.fail == "count" && f.calls.queries == 2) {
 				tx.AddError(errors.New("query failure"))
 			}
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Callback().Query().After("gorm:query").Register("test:permission_query_input", func(tx *gorm.DB) {
+		if f.active {
+			f.calls.queryArgs = append(f.calls.queryArgs, slices.Clone(tx.Statement.Vars))
+			f.calls.querySQL = append(f.calls.querySQL, tx.Statement.SQL.String())
 		}
 	}); err != nil {
 		t.Fatal(err)
@@ -161,6 +182,31 @@ func permissionInput[T any](value T, change func(*T)) T {
 	return value
 }
 
+func assertPermissionQueryArg(t *testing.T, args []any, want any) {
+	t.Helper()
+	if !slices.Contains(args, want) {
+		t.Fatalf("repository arguments %v do not contain %v", args, want)
+	}
+}
+
+func assertPermissionPagination(t *testing.T, sql string, args []any, page, limit int) {
+	t.Helper()
+	limitIndex := len(args) - 1
+	if page > 1 {
+		limitIndex--
+	}
+	if limitIndex < 0 || !strings.Contains(sql, fmt.Sprintf("LIMIT $%d", limitIndex+1)) {
+		t.Fatalf("repository query %q with arguments %v has no limit parameter", sql, args)
+	}
+	assertEqual[any](t, "repository limit", limit, args[limitIndex])
+	if page > 1 {
+		if !strings.Contains(sql, fmt.Sprintf("OFFSET $%d", limitIndex+2)) {
+			t.Fatalf("repository query %q has no offset parameter", sql)
+		}
+		assertEqual[any](t, "repository offset", (page-1)*limit, args[limitIndex+1])
+	}
+}
+
 func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 	type testCase struct {
 		name    string
@@ -199,6 +245,9 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 			assertEqual(t, "create calls", tt.creates, calls.creates)
 			if tt.creates != 0 {
 				assertEqual[any](t, "repository input", model.UserPrivilegeGroup{UserID: uint(tt.input.TargetUserID), PrivilegeGroupCode: tt.input.NewPrivilegeGroup}, calls.created)
+			}
+			if tt.queries != 0 && tt.fail != "query" {
+				assertPermissionQueryArg(t, calls.queryArgs[0], tt.input.NewPrivilegeGroup)
 			}
 			if tt.want.Success {
 				before.users[0].PrivilegeGroupCode = tt.input.NewPrivilegeGroup
@@ -294,6 +343,9 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 			if tt.creates != 0 {
 				assertEqual[any](t, "repository input", model.PrivilegeGroupPrivilege{PrivilegeGroupCode: tt.input.TargetPrivilegeGroup, Privilege: tt.input.PrivilegeCode}, calls.created)
 			}
+			if tt.queries != 0 && tt.fail != "query" {
+				assertPermissionQueryArg(t, calls.queryArgs[0], tt.input.TargetPrivilegeGroup)
+			}
 			if tt.want.Success {
 				assertEqual(t, "new privilege count", len(before.privileges)+1, len(after.privileges))
 				added := after.privileges[len(after.privileges)-1]
@@ -303,6 +355,200 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 				before.privileges = append(before.privileges, added)
 			}
 			assertEqual(t, "persisted state", before, after)
+		})
+	}
+}
+
+func TestPermissionAdminService_GetAdminGroupPrivilege(t *testing.T) {
+	type testCase struct {
+		name    string
+		input   permissionSvc.GetAdminGroupPrivilegeIn
+		fail    string
+		want    dto.BaseOut
+		group   string
+		rows    int
+		queries int
+	}
+	trace := fixture.TestTrace()
+	tests := []testCase{
+		{name: "assigned group", input: permissionSvc.GetAdminGroupPrivilegeIn{Trace: trace, UserAdminId: 42}, want: dto.BaseOut{Success: true}, group: "old", rows: 1},
+		{name: "unassigned user", input: permissionSvc.GetAdminGroupPrivilegeIn{Trace: trace, UserAdminId: 77}, want: dto.BaseOut{Success: true}, rows: 1},
+		{name: "missing user", input: permissionSvc.GetAdminGroupPrivilegeIn{Trace: trace}, want: dto.BaseOut{ErrorCode: http.StatusBadRequest}},
+		{name: "repository failure", input: permissionSvc.GetAdminGroupPrivilegeIn{Trace: trace, UserAdminId: 42}, fail: "row", want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1},
+	}
+	f := newPermissionTestDB(t)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f.seed(t, permissionConst.PVFilterPrivilege)
+			got := f.service(tt.fail).GetAdminGroupPrivilege(context.Background(), &tt.input)
+			calls := f.calls
+			f.active = false
+			assertPermissionOut(t, tt.want, got.BaseOut)
+			assertEqual(t, "admin group", tt.group, got.AdminPrivilegeGroup)
+			assertEqual(t, "row calls", tt.rows, calls.rows)
+			assertEqual(t, "query calls", tt.queries, calls.queries)
+			assertEqual(t, "create calls", 0, calls.creates)
+			if tt.want.Success {
+				assertPermissionQueryArg(t, calls.rowArgs[0], tt.input.UserAdminId)
+			}
+		})
+	}
+}
+
+func TestPermissionAdminService_CheckAdminGroupPrivilegeExists(t *testing.T) {
+	type testCase struct {
+		name        string
+		input       permissionSvc.CheckAdminGroupPrivilegeExistsIn
+		fail        string
+		removeGroup bool
+		want        dto.BaseOut
+		exists      bool
+		rows        int
+		queries     int
+	}
+	valid := permissionSvc.CheckAdminGroupPrivilegeExistsIn{Trace: fixture.TestTrace(), AdminPrivilegeGroup: "admin"}
+	tests := []testCase{
+		{name: "exists", input: valid, want: dto.BaseOut{Success: true}, exists: true, rows: 1, queries: 1},
+		{name: "does not exist", input: valid, removeGroup: true, want: dto.BaseOut{Success: true}, rows: 1, queries: 1},
+		{name: "missing group", input: permissionInput(valid, func(in *permissionSvc.CheckAdminGroupPrivilegeExistsIn) { in.AdminPrivilegeGroup = "" }), want: dto.BaseOut{ErrorCode: http.StatusBadRequest}},
+		{name: "unauthorized", input: permissionInput(valid, func(in *permissionSvc.CheckAdminGroupPrivilegeExistsIn) { in.AdminPrivilegeGroup = "other" }), want: dto.BaseOut{ErrorCode: http.StatusForbidden}, rows: 1},
+		{name: "authorization failure", input: valid, fail: "row", want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1},
+		{name: "lookup failure", input: valid, fail: "query", want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1, queries: 1},
+	}
+	f := newPermissionTestDB(t)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f.seed(t, permissionConst.PVCheckAdminGroupPrivilegeExists)
+			if tt.removeGroup {
+				if err := f.db.Where("code = ?", "admin").Delete(&model.PrivilegeGroup{}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			got := f.service(tt.fail).CheckAdminGroupPrivilegeExists(context.Background(), &tt.input)
+			calls := f.calls
+			f.active = false
+			assertPermissionOut(t, tt.want, got.BaseOut)
+			assertEqual(t, "exists", tt.exists, got.IsExists)
+			assertEqual(t, "row calls", tt.rows, calls.rows)
+			assertEqual(t, "query calls", tt.queries, calls.queries)
+			assertEqual(t, "create calls", 0, calls.creates)
+			if tt.want.Success {
+				assertPermissionQueryArg(t, calls.queryArgs[0], tt.input.AdminPrivilegeGroup)
+			}
+		})
+	}
+}
+
+func TestPermissionAdminService_FilterPrivilegeGroup(t *testing.T) {
+	type testCase struct {
+		name    string
+		input   permissionSvc.FilterPrivilegeGroupIn
+		fail    string
+		want    dto.BaseOut
+		count   int
+		total   int
+		rows    int
+		queries int
+	}
+	valid := permissionSvc.FilterPrivilegeGroupIn{Trace: fixture.TestTrace(), AdminPrivilegeGroup: "admin", AdminUserId: 1, Page: 1, Limit: 1}
+	tests := []testCase{
+		{name: "first page", input: valid, want: dto.BaseOut{Success: true}, count: 1, total: 2, rows: 1, queries: 2},
+		{name: "second page", input: permissionInput(valid, func(in *permissionSvc.FilterPrivilegeGroupIn) { in.Page = 2 }), want: dto.BaseOut{Success: true}, count: 1, total: 2, rows: 1, queries: 2},
+		{name: "past last page", input: permissionInput(valid, func(in *permissionSvc.FilterPrivilegeGroupIn) { in.Page = 3 }), want: dto.BaseOut{Success: true}, total: 2, rows: 1, queries: 2},
+		{name: "missing admin group", input: permissionInput(valid, func(in *permissionSvc.FilterPrivilegeGroupIn) { in.AdminPrivilegeGroup = "" }), want: dto.BaseOut{ErrorCode: http.StatusBadRequest}},
+		{name: "missing admin id", input: permissionInput(valid, func(in *permissionSvc.FilterPrivilegeGroupIn) { in.AdminUserId = 0 }), want: dto.BaseOut{ErrorCode: http.StatusBadRequest}},
+		{name: "invalid page", input: permissionInput(valid, func(in *permissionSvc.FilterPrivilegeGroupIn) { in.Page = -1 }), want: dto.BaseOut{ErrorCode: http.StatusBadRequest}},
+		{name: "invalid limit", input: permissionInput(valid, func(in *permissionSvc.FilterPrivilegeGroupIn) { in.Limit = 0 }), want: dto.BaseOut{ErrorCode: http.StatusBadRequest}},
+		{name: "unauthorized", input: permissionInput(valid, func(in *permissionSvc.FilterPrivilegeGroupIn) { in.AdminPrivilegeGroup = "other" }), want: dto.BaseOut{ErrorCode: http.StatusForbidden}, rows: 1},
+		{name: "authorization failure", input: valid, fail: "row", want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1},
+		{name: "list failure", input: valid, fail: "query", want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1, queries: 1},
+		{name: "count failure", input: valid, fail: "count", want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1, queries: 2},
+	}
+	f := newPermissionTestDB(t)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f.seed(t, permissionConst.PVFilterPrivilegeGroup)
+			got := f.service(tt.fail).FilterPrivilegeGroup(context.Background(), &tt.input)
+			calls := f.calls
+			f.active = false
+			assertPermissionOut(t, tt.want, got.BaseOut)
+			for _, group := range got.List {
+				assertNotZero(t, "group ID", group.ID)
+				switch group.Code {
+				case "admin":
+					assertEqual(t, "group description", "administrator", group.Description)
+				case "target":
+					assertEqual(t, "group description", "target group", group.Description)
+				default:
+					t.Fatalf("unexpected group: %#v", group)
+				}
+			}
+			assertEqual(t, "group count", tt.count, len(got.List))
+			assertEqual(t, "total rows", tt.total, got.TotalRows)
+			assertEqual(t, "row calls", tt.rows, calls.rows)
+			assertEqual(t, "query calls", tt.queries, calls.queries)
+			assertEqual(t, "create calls", 0, calls.creates)
+			if tt.want.Success {
+				assertPermissionPagination(t, calls.querySQL[0], calls.queryArgs[0], tt.input.Page, tt.input.Limit)
+			}
+		})
+	}
+}
+
+func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
+	type testCase struct {
+		name    string
+		input   permissionSvc.FilterPrivilegeGroupPrivilegesIn
+		fail    string
+		want    dto.BaseOut
+		count   int
+		total   int
+		rows    int
+		queries int
+	}
+	valid := permissionSvc.FilterPrivilegeGroupPrivilegesIn{Trace: fixture.TestTrace(), AdminPrivilegeGroup: "admin", AdminUserId: 1, PrivilegeGroup: "target", Page: 1, Limit: 1}
+	tests := []testCase{
+		{name: "first page", input: valid, want: dto.BaseOut{Success: true}, count: 1, total: 2, rows: 1, queries: 2},
+		{name: "second page", input: permissionInput(valid, func(in *permissionSvc.FilterPrivilegeGroupPrivilegesIn) { in.Page = 2 }), want: dto.BaseOut{Success: true}, count: 1, total: 2, rows: 1, queries: 2},
+		{name: "unknown target", input: permissionInput(valid, func(in *permissionSvc.FilterPrivilegeGroupPrivilegesIn) { in.PrivilegeGroup = "missing" }), want: dto.BaseOut{Success: true}, rows: 1, queries: 2},
+		{name: "missing admin group", input: permissionInput(valid, func(in *permissionSvc.FilterPrivilegeGroupPrivilegesIn) { in.AdminPrivilegeGroup = "" }), want: dto.BaseOut{ErrorCode: http.StatusBadRequest}},
+		{name: "missing admin id", input: permissionInput(valid, func(in *permissionSvc.FilterPrivilegeGroupPrivilegesIn) { in.AdminUserId = 0 }), want: dto.BaseOut{ErrorCode: http.StatusBadRequest}},
+		{name: "missing target group", input: permissionInput(valid, func(in *permissionSvc.FilterPrivilegeGroupPrivilegesIn) { in.PrivilegeGroup = "" }), want: dto.BaseOut{ErrorCode: http.StatusBadRequest}},
+		{name: "invalid page", input: permissionInput(valid, func(in *permissionSvc.FilterPrivilegeGroupPrivilegesIn) { in.Page = 0 }), want: dto.BaseOut{ErrorCode: http.StatusBadRequest}},
+		{name: "invalid limit", input: permissionInput(valid, func(in *permissionSvc.FilterPrivilegeGroupPrivilegesIn) { in.Limit = -1 }), want: dto.BaseOut{ErrorCode: http.StatusBadRequest}},
+		{name: "unauthorized", input: permissionInput(valid, func(in *permissionSvc.FilterPrivilegeGroupPrivilegesIn) { in.AdminPrivilegeGroup = "other" }), want: dto.BaseOut{ErrorCode: http.StatusForbidden}, rows: 1},
+		{name: "authorization failure", input: valid, fail: "row", want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1},
+		{name: "list failure", input: valid, fail: "query", want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1, queries: 1},
+		{name: "count failure", input: valid, fail: "count", want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1, queries: 2},
+	}
+	f := newPermissionTestDB(t)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f.seed(t, permissionConst.PVFilterPrivilege)
+			if err := f.db.Create(&model.PrivilegeGroupPrivilege{PrivilegeGroupCode: "target", Privilege: "second"}).Error; err != nil {
+				t.Fatal(err)
+			}
+			got := f.service(tt.fail).FilterPrivilegeGroupPrivileges(context.Background(), &tt.input)
+			calls := f.calls
+			f.active = false
+			assertPermissionOut(t, tt.want, got.BaseOut)
+			for _, privilege := range got.List {
+				assertNotZero(t, "privilege ID", privilege.ID)
+				assertEqual(t, "privilege group", tt.input.PrivilegeGroup, privilege.PrivilegeGroupCode)
+				if privilege.Privilege != "existing" && privilege.Privilege != "second" {
+					t.Fatalf("unexpected privilege: %#v", privilege)
+				}
+			}
+			assertEqual(t, "privilege count", tt.count, len(got.List))
+			assertEqual(t, "total rows", tt.total, got.TotalRows)
+			assertEqual(t, "row calls", tt.rows, calls.rows)
+			assertEqual(t, "query calls", tt.queries, calls.queries)
+			assertEqual(t, "create calls", 0, calls.creates)
+			if tt.want.Success {
+				assertPermissionPagination(t, calls.querySQL[0], calls.queryArgs[0], tt.input.Page, tt.input.Limit)
+				assertPermissionQueryArg(t, calls.queryArgs[0], tt.input.PrivilegeGroup)
+				assertPermissionQueryArg(t, calls.queryArgs[1], tt.input.PrivilegeGroup)
+			}
 		})
 	}
 }
