@@ -21,6 +21,7 @@ import (
 
 type permissionCalls struct {
 	rows, queries, creates int
+	successfulCreates      int
 	created                any
 	rowArgs                [][]any
 	queryArgs              [][]any
@@ -89,6 +90,13 @@ func newPermissionTestDB(t *testing.T) *permissionTestDB {
 			if f.fail == "create" {
 				tx.AddError(errors.New("create failure"))
 			}
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Callback().Create().After("gorm:create").Register("test:permission_create_result", func(tx *gorm.DB) {
+		if f.active && tx.Error == nil && tx.RowsAffected == 1 {
+			f.calls.successfulCreates++
 		}
 	}); err != nil {
 		t.Fatal(err)
@@ -175,6 +183,9 @@ func assertPermissionOut(t *testing.T, want dto.BaseOut, got dto.BaseOut) {
 	if !want.Success {
 		assertNotEmpty(t, "error message", got.ErrorMessage)
 	}
+	if want.ErrorMessage != "" && !strings.Contains(got.ErrorMessage, want.ErrorMessage) {
+		t.Fatalf("error message %q does not contain %q", got.ErrorMessage, want.ErrorMessage)
+	}
 }
 
 func permissionInput[T any](value T, change func(*T)) T {
@@ -229,7 +240,7 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 		{name: "unknown group", input: permissionInput(valid, func(in *permissionSvc.ChangeAdminPrivilegeRoleIn) { in.NewPrivilegeGroup = "missing" }), want: dto.BaseOut{ErrorCode: http.StatusBadRequest}, rows: 1, queries: 1},
 		{name: "group lookup failure", input: valid, fail: "query", want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1, queries: 1},
 		{name: "write failure", input: valid, fail: "create", want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1, queries: 1, creates: 1},
-		{name: "commit failure", input: permissionInput(valid, func(in *permissionSvc.ChangeAdminPrivilegeRoleIn) { in.TargetUserID = 99 }), want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1, queries: 1, creates: 1},
+		{name: "commit failure", input: permissionInput(valid, func(in *permissionSvc.ChangeAdminPrivilegeRoleIn) { in.TargetUserID = 99 }), want: dto.BaseOut{ErrorCode: http.StatusInternalServerError, ErrorMessage: "commit failure"}, rows: 1, queries: 1, creates: 1},
 	}
 	f := newPermissionTestDB(t)
 	for _, tt := range tests {
@@ -243,6 +254,9 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 			assertEqual(t, "row calls", tt.rows, calls.rows)
 			assertEqual(t, "query calls", tt.queries, calls.queries)
 			assertEqual(t, "create calls", tt.creates, calls.creates)
+			if tt.creates != 0 && tt.fail != "create" {
+				assertEqual(t, "successful writes", 1, calls.successfulCreates)
+			}
 			if tt.creates != 0 {
 				assertEqual[any](t, "repository input", model.UserPrivilegeGroup{UserID: uint(tt.input.TargetUserID), PrivilegeGroupCode: tt.input.NewPrivilegeGroup}, calls.created)
 			}
@@ -275,7 +289,7 @@ func TestPermissionAdminService_InsertNewPrivilegeGroup(t *testing.T) {
 		{name: "unauthorized", input: permissionInput(valid, func(in *permissionSvc.InsertNewPrivilegeGroupIn) { in.AdminPrivilegeGroup = "other" }), want: dto.BaseOut{ErrorCode: http.StatusForbidden}, rows: 1},
 		{name: "authorization failure", input: valid, fail: "row", want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1},
 		{name: "write failure", input: valid, fail: "create", want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1, creates: 1},
-		{name: "commit failure", input: permissionInput(valid, func(in *permissionSvc.InsertNewPrivilegeGroupIn) { in.PrivilegeGroup = "commit-failure" }), want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1, creates: 1},
+		{name: "commit failure", input: permissionInput(valid, func(in *permissionSvc.InsertNewPrivilegeGroupIn) { in.PrivilegeGroup = "commit-failure" }), want: dto.BaseOut{ErrorCode: http.StatusInternalServerError, ErrorMessage: "commit failure"}, rows: 1, creates: 1},
 	}
 	f := newPermissionTestDB(t)
 	for _, tt := range tests {
@@ -289,6 +303,9 @@ func TestPermissionAdminService_InsertNewPrivilegeGroup(t *testing.T) {
 			assertEqual(t, "row calls", tt.rows, calls.rows)
 			assertEqual(t, "query calls", 0, calls.queries)
 			assertEqual(t, "create calls", tt.creates, calls.creates)
+			if tt.creates != 0 && tt.fail != "create" {
+				assertEqual(t, "successful writes", 1, calls.successfulCreates)
+			}
 			if tt.creates != 0 {
 				assertEqual[any](t, "repository input", model.PrivilegeGroup{Code: tt.input.PrivilegeGroup, Description: tt.input.Description}, calls.created)
 			}
@@ -326,7 +343,7 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 		{name: "unknown group", input: permissionInput(valid, func(in *permissionSvc.AssignPrivilegeToGroupIn) { in.TargetPrivilegeGroup = "missing" }), want: dto.BaseOut{ErrorCode: http.StatusBadRequest}, rows: 1, queries: 1},
 		{name: "group lookup failure", input: valid, fail: "query", want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1, queries: 1},
 		{name: "write failure", input: valid, fail: "create", want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1, queries: 1, creates: 1},
-		{name: "commit failure", input: permissionInput(valid, func(in *permissionSvc.AssignPrivilegeToGroupIn) { in.PrivilegeCode = "commit-failure" }), want: dto.BaseOut{ErrorCode: http.StatusInternalServerError}, rows: 1, queries: 1, creates: 1},
+		{name: "commit failure", input: permissionInput(valid, func(in *permissionSvc.AssignPrivilegeToGroupIn) { in.PrivilegeCode = "commit-failure" }), want: dto.BaseOut{ErrorCode: http.StatusInternalServerError, ErrorMessage: "commit failure"}, rows: 1, queries: 1, creates: 1},
 	}
 	f := newPermissionTestDB(t)
 	for _, tt := range tests {
@@ -340,6 +357,9 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 			assertEqual(t, "row calls", tt.rows, calls.rows)
 			assertEqual(t, "query calls", tt.queries, calls.queries)
 			assertEqual(t, "create calls", tt.creates, calls.creates)
+			if tt.creates != 0 && tt.fail != "create" {
+				assertEqual(t, "successful writes", 1, calls.successfulCreates)
+			}
 			if tt.creates != 0 {
 				assertEqual[any](t, "repository input", model.PrivilegeGroupPrivilege{PrivilegeGroupCode: tt.input.TargetPrivilegeGroup, Privilege: tt.input.PrivilegeCode}, calls.created)
 			}
