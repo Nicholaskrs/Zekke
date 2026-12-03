@@ -46,6 +46,15 @@ func (q *UserQuery) CountUsers() int64 {
 	return count
 }
 
+func (q *UserQuery) CountActiveUsers() int64 {
+	var count int64
+	if err := q.db.Model(&model.User{}).Where("deleted_at is null").Count(&count).Error; err != nil {
+		q.t.Fatal(err)
+		return 0
+	}
+	return count
+}
+
 func (q *UserQuery) FindRefreshTokensByUserID(userID uint) []model.RefreshToken {
 	var tokens []model.RefreshToken
 	if err := q.db.Where("user_id = ?", userID).Order("id").Find(&tokens).Error; err != nil {

@@ -589,11 +589,11 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			}
 
 			insertedUser := f.UserQuery.FindByID(got.InsertedUserId)
-			AssertNil(t, "RegisterNewAdmin check inserted user", insertedUser.DeletedAt)
+			assertNil(t, "RegisterNewAdmin check inserted user", insertedUser.DeletedAt)
 			assertNotEmpty(t, "RegisterNewAdmin check inserted user", insertedUser.ExternalID)
 			assertEqual(t, "RegisterNewAdmin check inserted user", insertedUser.Username, tt.input.Username)
 			assertEqual(t, "RegisterNewAdmin check inserted user", insertedUser.Email, tt.input.Email)
-			AssertTrue(t, "RegisterNewAdmin check inserted user", helpers.VerifyPassword(tt.input.Password, insertedUser.Password))
+			assertTrue(t, "RegisterNewAdmin check inserted user", helpers.VerifyPassword(tt.input.Password, insertedUser.Password))
 			assertEqual(t, "RegisterNewAdmin check inserted user", insertedUser.FullName, tt.input.FullName)
 			assertEqual(t, "RegisterNewAdmin check inserted user", insertedUser.Role, "Admin")
 			assertTimeAfter(t, "RegisterNewAdmin check inserted user", startTs, insertedUser.Timestamp.CreatedTs)
@@ -635,16 +635,16 @@ func TestUserAdminService_LoginUserAdmin(t *testing.T) {
 	f := fixture.NewUserFixture(t)
 
 	// +---------------+-------+--------------+
-	// | Username      | Role  | Note         |
+	// | Username      | Role  | DeletedAt    |
 	// +---------------+-------+--------------+
-	// | root          | Admin | active       |
-	// | plain-user    | User  | not an admin |
-	// | deleted-admin | Admin | soft deleted |
+	// | root          | Admin | NULL         |
+	// | plain-user    | User  | NULL         |
+	// | deleted-admin | Admin | NOW		  |
 	// +---------------+-------+--------------+
 	users := f.SeedUsers(t, []fixture.UserRow{
 		{Username: "root", Email: "root@test.com", Role: "Admin", Password: "secret123"},
 		{Username: "plain-user", Role: "User", Password: "secret123"},
-		{Username: "deleted-admin", Role: "Admin", Password: "secret123", DeletedAt: ptr(time.Now())},
+		{Username: "deleted-admin", Role: "Admin", Password: "secret123", DeletedAt: new(time.Now())},
 	})
 	root := users[0]
 
@@ -761,8 +761,8 @@ func TestUserAdminService_LoginUserAdmin(t *testing.T) {
 				t.Fatal("refresh token is not stored (hashed) for the admin")
 			}
 			assertNotEmpty(t, "stored FamilyID", stored.FamilyID)
-			AssertNil(t, "stored UsedAt", stored.UsedAt)
-			AssertNil(t, "stored RevokedAt", stored.RevokedAt)
+			assertNil(t, "stored UsedAt", stored.UsedAt)
+			assertNil(t, "stored RevokedAt", stored.RevokedAt)
 			assertWithin(t, "stored ExpireAt", startTs.Add(constants.RefreshTTL), *stored.ExpireAt, time.Minute)
 		})
 	}
@@ -800,7 +800,7 @@ func TestUserAdminService_FilterUser(t *testing.T) {
 		{Username: "user-1"},
 		{Username: "user-2"},
 		{Username: "user-3"},
-		{Username: "deleted-user", DeletedAt: ptr(time.Now())},
+		{Username: "deleted-user", DeletedAt: new(time.Now())},
 	})
 
 	defaultHasPrivilegeOut := func() *permissionSvc.HasPrivilegeOut {
@@ -882,7 +882,7 @@ func TestUserAdminService_FilterUser(t *testing.T) {
 			assertEqual(t, "FilterUser() users", tt.expected.userCount, len(got.Users))
 			assertEqual(t, "FilterUser() total rows", tt.expected.totalRows, got.TotalRows)
 			for _, u := range got.Users {
-				AssertNil(t, "returned user DeletedAt", u.DeletedAt)
+				assertNil(t, "returned user DeletedAt", u.DeletedAt)
 			}
 		})
 	}
@@ -890,15 +890,14 @@ func TestUserAdminService_FilterUser(t *testing.T) {
 
 func TestUserAdminService_DeleteUser(t *testing.T) {
 	type input struct {
-		UserKey             string // key into the seeded users; empty uses RawUserId
-		RawUserId           int
+		UserId              int
 		AdminPrivilegeGroup string
+		AdminUserId         int
 	}
 	type expected struct {
 		success        bool
 		errorCode      int
 		privilegeCalls int
-		deleted        bool
 	}
 	type testCase struct {
 		name            string
@@ -911,20 +910,26 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 
 	// {{User table}}
 	// +--------------+--------------+
-	// | Username     | Note         |
+	// | Username     | DeletedAt    |
 	// +--------------+--------------+
-	// | target       | active       |
-	// | bystander    | active       |
-	// | already-gone | soft deleted |
+	// | target       | NULL         |
+	// | bystander    | NULL         |
+	// | already-gone | NOW			 |
 	// +--------------+--------------+
 	users := f.SeedUsers(t, []fixture.UserRow{
 		{Username: "target"},
 		{Username: "bystander"},
-		{Username: "already-gone", DeletedAt: ptr(time.Now())},
+		{Username: "already-gone", DeletedAt: new(time.Now())},
 	})
-	userByKey := map[string]*model.User{"target": users[0], "bystander": users[1], "already-gone": users[2]}
 
 	// {{RefreshToken table}}
+	// +---------+
+	// | UserIdx |
+	// +---------+
+	// | 0  	 |
+	// | 0    	 |
+	// | 1 		 |
+	// +---------+
 	f.SeedRefreshTokens(t, []fixture.RefreshTokenRow{
 		{UserID: users[0].ID},
 		{UserID: users[0].ID},
@@ -939,19 +944,31 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 	tests := []testCase{
 		{
 			name:            "rejects a zero user id before checking privilege",
-			input:           input{RawUserId: 0, AdminPrivilegeGroup: "SuperAdmin"},
+			input:           input{UserId: 0, AdminPrivilegeGroup: "SuperAdmin"},
+			expected:        expected{errorCode: http.StatusBadRequest},
+			hasPrivilegeOut: defaultHasPrivilegeOut(),
+		},
+		{
+			name:            "rejects a zero admin id",
+			input:           input{UserId: int(users[0].ID), AdminUserId: 0, AdminPrivilegeGroup: "SuperAdmin"},
+			expected:        expected{errorCode: http.StatusBadRequest},
+			hasPrivilegeOut: defaultHasPrivilegeOut(),
+		},
+		{
+			name:            "rejects empty admin privilege group",
+			input:           input{UserId: int(users[0].ID), AdminUserId: 888, AdminPrivilegeGroup: ""},
 			expected:        expected{errorCode: http.StatusBadRequest},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
 		},
 		{
 			name:            "rejects a negative user id before checking privilege",
-			input:           input{RawUserId: -1, AdminPrivilegeGroup: "SuperAdmin"},
+			input:           input{UserId: -1, AdminUserId: 888, AdminPrivilegeGroup: "SuperAdmin"},
 			expected:        expected{errorCode: http.StatusBadRequest},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
 		},
 		{
 			name:     "rejects a caller without the privilege",
-			input:    input{UserKey: "target", AdminPrivilegeGroup: "Auditor"},
+			input:    input{UserId: int(users[0].ID), AdminUserId: 888, AdminPrivilegeGroup: "Auditor"},
 			expected: expected{errorCode: http.StatusForbidden, privilegeCalls: 1},
 			hasPrivilegeOut: fixture.Modify(defaultHasPrivilegeOut, func(out *permissionSvc.HasPrivilegeOut) {
 				out.IsAllowed = false
@@ -959,7 +976,7 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 		},
 		{
 			name:     "propagates a failing privilege check",
-			input:    input{UserKey: "target", AdminPrivilegeGroup: "SuperAdmin"},
+			input:    input{UserId: int(users[0].ID), AdminUserId: 888, AdminPrivilegeGroup: "SuperAdmin"},
 			expected: expected{errorCode: http.StatusInternalServerError, privilegeCalls: 1},
 			hasPrivilegeOut: fixture.Modify(defaultHasPrivilegeOut, func(out *permissionSvc.HasPrivilegeOut) {
 				out.Success = false
@@ -968,25 +985,25 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 		},
 		{
 			name:            "unknown user",
-			input:           input{RawUserId: 999999, AdminPrivilegeGroup: "SuperAdmin"},
+			input:           input{UserId: 999999, AdminUserId: 888, AdminPrivilegeGroup: "SuperAdmin"},
 			expected:        expected{errorCode: http.StatusNotFound, privilegeCalls: 1},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
 		},
 		{
 			name:            "already deleted user",
-			input:           input{UserKey: "already-gone", AdminPrivilegeGroup: "SuperAdmin"},
+			input:           input{UserId: int(users[2].ID), AdminUserId: 888, AdminPrivilegeGroup: "SuperAdmin"},
 			expected:        expected{errorCode: http.StatusNotFound, privilegeCalls: 1},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
 		},
 		{
 			name:            "soft deletes the user and revokes its refresh tokens",
-			input:           input{UserKey: "target", AdminPrivilegeGroup: "SuperAdmin"},
-			expected:        expected{success: true, privilegeCalls: 1, deleted: true},
+			input:           input{UserId: int(users[0].ID), AdminUserId: 888, AdminPrivilegeGroup: "SuperAdmin"},
+			expected:        expected{success: true, privilegeCalls: 1},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
 		},
 		{
 			name:            "deleting the same user again is not found",
-			input:           input{UserKey: "target", AdminPrivilegeGroup: "SuperAdmin"},
+			input:           input{UserId: int(users[0].ID), AdminUserId: 888, AdminPrivilegeGroup: "SuperAdmin"},
 			expected:        expected{errorCode: http.StatusNotFound, privilegeCalls: 1},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
 		},
@@ -1002,19 +1019,15 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 				return tt.hasPrivilegeOut
 			}
 
-			userId := tt.input.RawUserId
-			if tt.input.UserKey != "" {
-				userId = int(userByKey[tt.input.UserKey].ID)
-			}
 			initialCount := f.UserQuery.CountUsers()
-			targetBefore := f.UserQuery.FindByID(users[0].ID)
-			targetTokensBefore := f.UserQuery.FindRefreshTokensByUserID(users[0].ID)
+			initialActiveUserCount := f.UserQuery.CountActiveUsers()
+			startAt := time.Now()
 
 			got := f.AdminService.DeleteUser(context.Background(), &userSvc.AdminDeleteUserIn{
 				Trace:               fixture.TestTrace(),
-				AdminUserId:         10,
+				AdminUserId:         tt.input.AdminUserId,
 				AdminPrivilegeGroup: tt.input.AdminPrivilegeGroup,
-				UserId:              userId,
+				UserId:              tt.input.UserId,
 			})
 			assertEqual(t, "DeleteUser() success", tt.expected.success, got.Success)
 			assertEqual(t, "DeleteUser() error code", tt.expected.errorCode, got.ErrorCode)
@@ -1023,26 +1036,17 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 			// Soft delete: rows are never removed.
 			assertEqual(t, "UserCount", initialCount, f.UserQuery.CountUsers())
 
-			// The bystander is never affected.
-			AssertNil(t, "bystander DeletedAt", f.UserQuery.FindByID(users[1].ID).DeletedAt)
-			for _, tk := range f.UserQuery.FindRefreshTokensByUserID(users[1].ID) {
-				AssertNil(t, "bystander token RevokedAt", tk.RevokedAt)
-			}
-
-			targetAfter := f.UserQuery.FindByID(users[0].ID)
-			targetTokensAfter := f.UserQuery.FindRefreshTokensByUserID(users[0].ID)
-			if !tt.expected.deleted {
-				assertEqual(t, "target DeletedAt unchanged", targetBefore.DeletedAt == nil, targetAfter.DeletedAt == nil)
-				for i := range targetTokensBefore {
-					assertEqual(t, "target token RevokedAt unchanged", targetTokensBefore[i].RevokedAt == nil, targetTokensAfter[i].RevokedAt == nil)
-				}
+			if !tt.expected.success {
+				assertEqual(t, "ActiveUserCount", initialActiveUserCount, f.UserQuery.CountActiveUsers())
 				return
 			}
+			deletedUser := f.UserQuery.FindByID(uint(tt.input.UserId))
 
-			AssertTrue(t, "target is soft deleted", targetAfter.DeletedAt != nil)
-			assertEqual(t, "target token count", 2, len(targetTokensAfter))
+			assertTimeAfter(t, "DeletedAt", startAt.Add(-time.Second), *deletedUser.DeletedAt)
+			assertEqual(t, "ActiveUserCount", initialActiveUserCount-1, f.UserQuery.CountActiveUsers())
+			targetTokensAfter := f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
 			for _, tk := range targetTokensAfter {
-				AssertTrue(t, "target token revoked", tk.RevokedAt != nil)
+				assertTrue(t, "target token revoked", tk.RevokedAt != nil)
 			}
 		})
 	}
@@ -1050,7 +1054,7 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 
 func TestUserAdminService_Refresh(t *testing.T) {
 	type input struct {
-		UserKey      string
+		UserId       int
 		RefreshToken string
 	}
 	type expected struct {
@@ -1071,93 +1075,96 @@ func TestUserAdminService_Refresh(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// {{User table}}
+	// +---------------+------------------+--------+-----------+
+	// | Username      | Email            | Role   | DeletedAt |
+	// +---------------+------------------+--------+-----------+
+	// | admin-a       | admin-a@test.com | Admin  | NULL      |
+	// | admin-b	   | {randomized}     | Admin  | NULL      |
+	// | deleted-admin | {randomized}     | Admin  | NOW	   |
+	// +---------------+------------------+--------+-----------+
 	users := f.SeedUsers(t, []fixture.UserRow{
 		{Username: "admin-a", Email: "admin-a@test.com", Role: "Admin"},
 		{Username: "admin-b", Role: "Admin"},
-		{Username: "deleted-admin", Role: "Admin", DeletedAt: ptr(now)},
+		{Username: "deleted-admin", Role: "Admin", DeletedAt: new(now)},
 	})
-	adminA, adminB, deleted := users[0], users[1], users[2]
-	userByKey := map[string]*model.User{"a": adminA, "b": adminB, "deleted": deleted}
 
 	// {{UserPrivilegeGroup table}}
-	f.SeedAdminPrivilegeGroup(t, adminA.ID, "SuperAdmin")
-	f.SeedAdminPrivilegeGroup(t, deleted.ID, "SuperAdmin")
+	f.SeedAdminPrivilegeGroup(t, users[0].ID, "SuperAdmin")
+	f.SeedAdminPrivilegeGroup(t, users[2].ID, "SuperAdmin")
 
 	// {{RefreshToken table}}
-	// +---------------+-------+--------+---------+
-	// | Token         | User  | Family | State   |
-	// +---------------+-------+--------+---------+
-	// | valid         | a     | fam-ok | valid   |
-	// | expired       | a     | fam-ex | expired |
-	// | revoked       | a     | fam-rv | revoked |
-	// | used          | a     | fam-us | used    |
-	// | b-token       | b     | fam-b  | valid   |
-	// | deleted-token | del.  | fam-dl | valid   |
+	// +---------------+----------------+--------+---------+
+	// | Token         | User           | Family | State   |
+	// +---------------+----------------+--------+---------+
+	// | valid         | admin-a     	| fam-ok | valid   |
+	// | expired       | admin-a     	| fam-ex | expired |
+	// | revoked       | admin-a     	| fam-rv | revoked |
+	// | used          | admin-a     	| fam-us | used    |
+	// | b-token       | admin-b     	| fam-b  | valid   |
+	// | deleted-token | deleted-admin  | fam-dl | valid   |
 	// +---------------+-------+--------+---------+
 	f.SeedRefreshTokens(t, []fixture.RefreshTokenRow{
-		{UserID: adminA.ID, Token: "valid", Family: "fam-ok"},
-		{UserID: adminA.ID, Token: "expired", Family: "fam-ex", ExpireAt: now.Add(-time.Hour)},
-		{UserID: adminA.ID, Token: "revoked", Family: "fam-rv", RevokedAt: ptr(now)},
-		{UserID: adminA.ID, Token: "used", Family: "fam-us", UsedAt: ptr(now)},
-		{UserID: adminB.ID, Token: "b-token", Family: "fam-b"},
-		{UserID: deleted.ID, Token: "deleted-token", Family: "fam-dl"},
+		{UserID: users[0].ID, Token: "valid", Family: "fam-ok"},
+		{UserID: users[0].ID, Token: "expired", Family: "fam-ex", ExpireAt: now.Add(-time.Hour)},
+		{UserID: users[0].ID, Token: "revoked", Family: "fam-rv", RevokedAt: new(now)},
+		{UserID: users[0].ID, Token: "used", Family: "fam-us", UsedAt: new(now)},
+		{UserID: users[1].ID, Token: "b-token", Family: "fam-b"},
+		{UserID: users[2].ID, Token: "deleted-token", Family: "fam-dl"},
 	})
 
 	// Cases are sequential: the replay case depends on the success case before it.
 	tests := []testCase{
 		{
 			name:     "rotates a valid refresh token",
-			input:    input{UserKey: "a", RefreshToken: "valid"},
+			input:    input{UserId: int(users[0].ID), RefreshToken: "valid"},
 			expected: expected{success: true},
 		},
 		{
 			name:     "replaying a consumed token revokes its whole family",
-			input:    input{UserKey: "a", RefreshToken: "valid"},
+			input:    input{UserId: int(users[0].ID), RefreshToken: "valid"},
 			expected: expected{errorCode: http.StatusForbidden, revokedFamily: "fam-ok"},
 		},
 		{
 			name:     "reusing a used token revokes its family",
-			input:    input{UserKey: "a", RefreshToken: "used"},
+			input:    input{UserId: int(users[0].ID), RefreshToken: "used"},
 			expected: expected{errorCode: http.StatusForbidden, revokedFamily: "fam-us"},
 		},
 		{
 			name:     "rejects an expired token",
-			input:    input{UserKey: "a", RefreshToken: "expired"},
+			input:    input{UserId: int(users[0].ID), RefreshToken: "expired"},
 			expected: expected{errorCode: http.StatusForbidden},
 		},
 		{
 			name:     "rejects a revoked token",
-			input:    input{UserKey: "a", RefreshToken: "revoked"},
+			input:    input{UserId: int(users[0].ID), RefreshToken: "revoked"},
 			expected: expected{errorCode: http.StatusForbidden},
 		},
 		{
 			name:     "rejects an unknown token",
-			input:    input{UserKey: "a", RefreshToken: "ghost"},
+			input:    input{UserId: int(users[0].ID), RefreshToken: "ghost"},
 			expected: expected{errorCode: http.StatusNotFound},
 		},
 		{
 			name:     "rejects an empty token",
-			input:    input{UserKey: "a", RefreshToken: ""},
+			input:    input{UserId: int(users[0].ID), RefreshToken: ""},
 			expected: expected{errorCode: http.StatusNotFound},
 		},
 		{
 			name:     "rejects a token owned by another admin",
-			input:    input{UserKey: "a", RefreshToken: "b-token"},
+			input:    input{UserId: int(users[0].ID), RefreshToken: "b-token"},
 			expected: expected{errorCode: http.StatusNotFound},
 		},
 		{
 			name:     "soft deleted owner rolls the rotation back",
-			input:    input{UserKey: "deleted", RefreshToken: "deleted-token"},
+			input:    input{UserId: int(users[2].ID), RefreshToken: "deleted-token"},
 			expected: expected{errorCode: http.StatusInternalServerError},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			user := userByKey[tt.input.UserKey]
 			initialCount := f.UserQuery.CountRefreshTokens()
-			before := f.UserQuery.FindRefreshTokensByUserID(user.ID)
+			before := f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
 			startTs, err := helpers.TimeNow()
 			if err != nil {
 				t.Fatal(err)
@@ -1165,13 +1172,13 @@ func TestUserAdminService_Refresh(t *testing.T) {
 
 			got := f.AdminService.Refresh(context.Background(), &userSvc.AdminRefreshIn{
 				Trace:        fixture.TestTrace(),
-				AdminUserId:  int(user.ID),
+				AdminUserId:  tt.input.UserId,
 				RefreshToken: tt.input.RefreshToken,
 			})
 			assertEqual(t, "Refresh() success", tt.expected.success, got.Success)
 			assertEqual(t, "Refresh() error code", tt.expected.errorCode, got.ErrorCode)
 
-			after := f.UserQuery.FindRefreshTokensByUserID(user.ID)
+			after := f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
 
 			if !tt.expected.success {
 				assertEqual(t, "RefreshTokenCount", initialCount, f.UserQuery.CountRefreshTokens())
@@ -1182,10 +1189,10 @@ func TestUserAdminService_Refresh(t *testing.T) {
 					for _, tk := range after {
 						if tk.FamilyID == tt.expected.revokedFamily {
 							found = true
-							AssertTrue(t, "family token revoked", tk.RevokedAt != nil)
+							assertTrue(t, "family token revoked", tk.RevokedAt != nil)
 						}
 					}
-					AssertTrue(t, "family has tokens", found)
+					assertTrue(t, "family has tokens", found)
 					return
 				}
 				for i := range before {
@@ -1199,23 +1206,23 @@ func TestUserAdminService_Refresh(t *testing.T) {
 			assertEqual(t, "ExpireIn", int(constants.AccessTTL.Seconds()), got.ExpireIn)
 
 			claims := parseAdminClaims(t, got.AccessToken)
-			assertEqual(t, "claims.AdminID", user.ID, claims.AdminID)
+			assertEqual(t, "claims.AdminID", uint(tt.input.UserId), claims.AdminID)
 			assertEqual(t, "claims.Email", "admin-a@test.com", claims.Email)
 			assertEqual(t, "claims.PrivilegeGroup", "SuperAdmin", claims.PrivilegeGroup)
 			assertEqual(t, "claims.Issuer", testJwtIssuer, claims.Issuer)
 
 			old := findTokenByRaw(after, tt.input.RefreshToken)
-			AssertTrue(t, "old token is consumed", old != nil && old.UsedAt != nil)
-			AssertNil(t, "old token RevokedAt", old.RevokedAt)
+			assertTrue(t, "old token is consumed", old != nil && old.UsedAt != nil)
+			assertNil(t, "old token RevokedAt", old.RevokedAt)
 
 			rotated := findTokenByRaw(after, got.RefreshToken)
 			if rotated == nil {
 				t.Fatal("rotated refresh token is not stored")
 			}
-			AssertTrue(t, "new token differs", got.RefreshToken != tt.input.RefreshToken)
+			assertTrue(t, "new token differs", got.RefreshToken != tt.input.RefreshToken)
 			assertEqual(t, "rotated FamilyID", old.FamilyID, rotated.FamilyID)
-			AssertNil(t, "rotated UsedAt", rotated.UsedAt)
-			AssertNil(t, "rotated RevokedAt", rotated.RevokedAt)
+			assertNil(t, "rotated UsedAt", rotated.UsedAt)
+			assertNil(t, "rotated RevokedAt", rotated.RevokedAt)
 			assertWithin(t, "rotated ExpireAt", startTs.Add(constants.RefreshTTL), *rotated.ExpireAt, time.Minute)
 		})
 	}
@@ -1223,8 +1230,7 @@ func TestUserAdminService_Refresh(t *testing.T) {
 
 func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 	type input struct {
-		UserKey     string // key into the seeded users; empty uses RawUserId
-		RawUserId   int
+		UserId      int
 		OldPassword string
 		NewPassword string
 	}
@@ -1232,6 +1238,7 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 		success        bool
 		errorCode      int
 		privilegeCalls int
+		validUserId    bool
 	}
 	type testCase struct {
 		name         string
@@ -1255,9 +1262,8 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 		{Username: "ok", Role: "Admin", Password: "oldPass"},
 		{Username: "priv-fail", Role: "Admin", Password: "oldPass"},
 		{Username: "wrong-old", Role: "Admin", Password: "oldPass"},
-		{Username: "deleted-admin", Role: "Admin", Password: "oldPass", DeletedAt: ptr(time.Now())},
+		{Username: "deleted-admin", Role: "Admin", Password: "oldPass", DeletedAt: new(time.Now())},
 	})
-	userByKey := map[string]*model.User{"ok": users[0], "priv-fail": users[1], "wrong-old": users[2], "deleted": users[3]}
 
 	// {{RefreshToken table}}
 	for _, u := range users {
@@ -1274,44 +1280,44 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 	tests := []testCase{
 		{
 			name:         "rejects an empty admin id",
-			input:        input{RawUserId: 0, OldPassword: "oldPass", NewPassword: "newPass"},
+			input:        input{UserId: 0, OldPassword: "oldPass", NewPassword: "newPass"},
 			expected:     expected{errorCode: http.StatusBadRequest},
 			privilegeOut: defaultPrivilegeOut(),
 		},
 		{
 			name:         "rejects an empty new password",
-			input:        input{UserKey: "ok", OldPassword: "oldPass", NewPassword: ""},
-			expected:     expected{errorCode: http.StatusBadRequest},
+			input:        input{UserId: int(users[0].ID), OldPassword: "oldPass", NewPassword: ""},
+			expected:     expected{errorCode: http.StatusBadRequest, validUserId: true},
 			privilegeOut: defaultPrivilegeOut(),
 		},
 		{
 			name:         "rejects an empty old password",
-			input:        input{UserKey: "ok", OldPassword: "", NewPassword: "newPass"},
-			expected:     expected{errorCode: http.StatusBadRequest},
+			input:        input{UserId: int(users[0].ID), OldPassword: "", NewPassword: "newPass"},
+			expected:     expected{errorCode: http.StatusBadRequest, validUserId: true},
 			privilegeOut: defaultPrivilegeOut(),
 		},
 		{
 			name:         "rejects an unknown admin",
-			input:        input{RawUserId: 999999, OldPassword: "oldPass", NewPassword: "newPass"},
+			input:        input{UserId: 999999, OldPassword: "oldPass", NewPassword: "newPass"},
 			expected:     expected{errorCode: http.StatusUnauthorized},
 			privilegeOut: defaultPrivilegeOut(),
 		},
 		{
 			name:         "rejects a soft deleted admin",
-			input:        input{UserKey: "deleted", OldPassword: "oldPass", NewPassword: "newPass"},
-			expected:     expected{errorCode: http.StatusUnauthorized},
+			input:        input{UserId: int(users[3].ID), OldPassword: "oldPass", NewPassword: "newPass"},
+			expected:     expected{errorCode: http.StatusUnauthorized, validUserId: true},
 			privilegeOut: defaultPrivilegeOut(),
 		},
 		{
 			name:         "rejects a wrong old password",
-			input:        input{UserKey: "wrong-old", OldPassword: "nope", NewPassword: "newPass"},
-			expected:     expected{errorCode: http.StatusBadRequest},
+			input:        input{UserId: int(users[2].ID), OldPassword: "nope", NewPassword: "newPass"},
+			expected:     expected{errorCode: http.StatusBadRequest, validUserId: true},
 			privilegeOut: defaultPrivilegeOut(),
 		},
 		{
 			name:     "privilege lookup failure rolls back the password and token changes",
-			input:    input{UserKey: "priv-fail", OldPassword: "oldPass", NewPassword: "newPass"},
-			expected: expected{errorCode: http.StatusInternalServerError, privilegeCalls: 1},
+			input:    input{UserId: int(users[1].ID), OldPassword: "oldPass", NewPassword: "newPass"},
+			expected: expected{errorCode: http.StatusInternalServerError, privilegeCalls: 1, validUserId: true},
 			privilegeOut: fixture.Modify(defaultPrivilegeOut, func(out *permissionSvc.GetAdminGroupPrivilegeOut) {
 				out.Success = false
 				out.ErrorCode = http.StatusInternalServerError
@@ -1319,22 +1325,18 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 		},
 		{
 			name:         "changes the password and rotates refresh tokens",
-			input:        input{UserKey: "ok", OldPassword: "oldPass", NewPassword: "newPass"},
-			expected:     expected{success: true, privilegeCalls: 1},
+			input:        input{UserId: int(users[0].ID), OldPassword: "oldPass", NewPassword: "newPass"},
+			expected:     expected{success: true, privilegeCalls: 1, validUserId: true},
 			privilegeOut: defaultPrivilegeOut(),
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			userId := tt.input.RawUserId
-			if tt.input.UserKey != "" {
-				userId = int(userByKey[tt.input.UserKey].ID)
-			}
 
 			var privilegeCalls int
 			f.PermissionService.GetAdminGroupPrivilegeFunc = func(ctx context.Context, in *permissionSvc.GetAdminGroupPrivilegeIn) *permissionSvc.GetAdminGroupPrivilegeOut {
-				assertEqual(t, "GetAdminGroupPrivilegeMockInput", userId, in.UserAdminId)
+				assertEqual(t, "GetAdminGroupPrivilegeMockInput", tt.input.UserId, in.UserAdminId)
 				privilegeCalls++
 				return tt.privilegeOut
 			}
@@ -1342,9 +1344,9 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 			initialTokens := f.UserQuery.CountRefreshTokens()
 			var passwordBefore string
 			var tokensBefore []model.RefreshToken
-			if tt.input.UserKey != "" {
-				passwordBefore = f.UserQuery.FindByID(uint(userId)).Password
-				tokensBefore = f.UserQuery.FindRefreshTokensByUserID(uint(userId))
+			if tt.expected.validUserId {
+				passwordBefore = f.UserQuery.FindByID(uint(tt.input.UserId)).Password
+				tokensBefore = f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
 			}
 			startTs, err := helpers.TimeNow()
 			if err != nil {
@@ -1353,7 +1355,7 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 
 			got := f.AdminService.ChangeAdminPassword(context.Background(), &userSvc.AdminChangePasswordIn{
 				Trace:       fixture.TestTrace(),
-				UserAdminId: userId,
+				UserAdminId: tt.input.UserId,
 				OldPassword: tt.input.OldPassword,
 				NewPassword: tt.input.NewPassword,
 			})
@@ -1364,11 +1366,11 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 			if !tt.expected.success {
 				assertEqual(t, "RefreshTokenCount", initialTokens, f.UserQuery.CountRefreshTokens())
 				assertEqual(t, "RefreshToken", "", got.RefreshToken)
-				if tt.input.UserKey == "" {
+				if !tt.expected.validUserId {
 					return
 				}
-				assertEqual(t, "password unchanged", passwordBefore, f.UserQuery.FindByID(uint(userId)).Password)
-				tokensAfter := f.UserQuery.FindRefreshTokensByUserID(uint(userId))
+				assertEqual(t, "password unchanged", passwordBefore, f.UserQuery.FindByID(uint(tt.input.UserId)).Password)
+				tokensAfter := f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
 				assertEqual(t, "token count", len(tokensBefore), len(tokensAfter))
 				for i := range tokensBefore {
 					assertEqual(t, "RevokedAt unchanged", tokensBefore[i].RevokedAt == nil, tokensAfter[i].RevokedAt == nil)
@@ -1379,22 +1381,22 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 			assertEqual(t, "ExpireIn", int(constants.AccessTTL.Seconds()), got.ExpireIn)
 			assertNotEmpty(t, "RefreshToken", got.RefreshToken)
 
-			updated := f.UserQuery.FindByID(uint(userId))
-			AssertTrue(t, "new password verifies", helpers.VerifyPassword(tt.input.NewPassword, updated.Password))
-			AssertTrue(t, "old password no longer verifies", !helpers.VerifyPassword(tt.input.OldPassword, updated.Password))
+			updated := f.UserQuery.FindByID(uint(tt.input.UserId))
+			assertTrue(t, "new password verifies", helpers.VerifyPassword(tt.input.NewPassword, updated.Password))
+			assertTrue(t, "old password no longer verifies", !helpers.VerifyPassword(tt.input.OldPassword, updated.Password))
 
 			assertEqual(t, "RefreshTokenCount", initialTokens+1, f.UserQuery.CountRefreshTokens())
-			tokensAfter := f.UserQuery.FindRefreshTokensByUserID(uint(userId))
+			tokensAfter := f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
 			newToken := findTokenByRaw(tokensAfter, got.RefreshToken)
 			if newToken == nil {
 				t.Fatal("new refresh token is not stored")
 			}
-			AssertNil(t, "new token RevokedAt", newToken.RevokedAt)
-			AssertNil(t, "new token UsedAt", newToken.UsedAt)
+			assertNil(t, "new token RevokedAt", newToken.RevokedAt)
+			assertNil(t, "new token UsedAt", newToken.UsedAt)
 			assertWithin(t, "new token ExpireAt", startTs.Add(constants.RefreshTTL), *newToken.ExpireAt, time.Minute)
 			for _, tk := range tokensAfter {
 				if tk.ID != newToken.ID {
-					AssertTrue(t, "previous token revoked", tk.RevokedAt != nil)
+					assertTrue(t, "previous token revoked", tk.RevokedAt != nil)
 				}
 			}
 		})

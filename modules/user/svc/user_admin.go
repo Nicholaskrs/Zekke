@@ -221,6 +221,17 @@ func (i *UserAdminServiceImpl) DeleteUser(ctx context.Context, paramIn *AdminDel
 		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
+	if paramIn.AdminPrivilegeGroup == "" {
+		resp.ErrorMessage = "AdminPrivilegeGroup empty"
+		resp.ErrorCode = http.StatusBadRequest
+		return resp
+	}
+
+	if paramIn.AdminUserId <= 0 {
+		resp.ErrorMessage = "AdminUserId empty"
+		resp.ErrorCode = http.StatusBadRequest
+		return resp
+	}
 
 	hasPrivilegeOut := i.PermissionAdminService.HasPrivilege(ctx, &permissionSvc.HasPrivilegeIn{
 		Trace:          paramIn.Trace,
