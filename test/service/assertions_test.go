@@ -20,17 +20,24 @@ func assertNotEmpty(t *testing.T, name, got string) {
 	}
 }
 
-func AssertNil(t *testing.T, name string, v any) {
+func assertNil(t *testing.T, name string, v any) {
 	t.Helper()
 	if !isNil(v) {
 		t.Fatalf("%s expected nil, got %#v", name, v)
 	}
 }
 
-func AssertTrue(t *testing.T, name string, v bool) {
+func assertTrue(t *testing.T, name string, v bool) {
 	t.Helper()
 	if !v {
 		t.Fatalf("%s expected true, got false", name)
+	}
+}
+
+func assertFalse(t *testing.T, name string, v bool) {
+	t.Helper()
+	if v {
+		t.Fatalf("%s expected false, got true", name)
 	}
 }
 
@@ -57,5 +64,13 @@ func assertTimeAfter(t *testing.T, name string, want, got time.Time) {
 	t.Helper()
 	if !got.After(want) {
 		t.Fatalf("%s = %v, want after %v", name, got, want)
+	}
+}
+
+func assertWithin(t *testing.T, name string, want, got time.Time, delta time.Duration) {
+	t.Helper()
+	diff := got.Sub(want)
+	if diff < -delta || diff > delta {
+		t.Fatalf("%s = %v, want %v (+/- %v)", name, got, want, delta)
 	}
 }

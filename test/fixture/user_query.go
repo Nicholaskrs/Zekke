@@ -45,3 +45,57 @@ func (q *UserQuery) CountUsers() int64 {
 	}
 	return count
 }
+
+func (q *UserQuery) CountActiveUsers() int64 {
+	var count int64
+	if err := q.db.Model(&model.User{}).Where("deleted_at is null").Count(&count).Error; err != nil {
+		q.t.Fatal(err)
+		return 0
+	}
+	return count
+}
+
+func (q *UserQuery) FindRefreshTokensByUserID(userID uint) []model.RefreshToken {
+	var tokens []model.RefreshToken
+	if err := q.db.Where("user_id = ?", userID).Order("id").Find(&tokens).Error; err != nil {
+		q.t.Fatal(err)
+		return nil
+	}
+	return tokens
+}
+
+func (q *UserQuery) CountRefreshTokens() int64 {
+	var count int64
+	if err := q.db.Model(&model.RefreshToken{}).Count(&count).Error; err != nil {
+		q.t.Fatal(err)
+		return 0
+	}
+	return count
+}
+
+func (q *UserQuery) FindFcmTokensByUserID(userID uint) []model.FcmToken {
+	var tokens []model.FcmToken
+	if err := q.db.Where("user_id = ?", userID).Order("id").Find(&tokens).Error; err != nil {
+		q.t.Fatal(err)
+		return nil
+	}
+	return tokens
+}
+
+func (q *UserQuery) CountFcmTokens() int64 {
+	var count int64
+	if err := q.db.Model(&model.FcmToken{}).Count(&count).Error; err != nil {
+		q.t.Fatal(err)
+		return 0
+	}
+	return count
+}
+
+func (q *UserQuery) FindByUsername(username string) *model.User {
+	var user model.User
+	if err := q.db.Where("username = ?", username).First(&user).Error; err != nil {
+		q.t.Fatal(err)
+		return nil
+	}
+	return &user
+}
