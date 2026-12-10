@@ -57,10 +57,10 @@ func (q *PermissionQuery) FindUserPrivilegeGroup(userID uint) *model.UserPrivile
 	return &userGroup
 }
 
-func (q *PermissionQuery) CountUserPrivilegeGroups() int64 {
+func (q *PermissionQuery) CountUserPrivilegeGroupsByUserID(userID uint) int64 {
 	q.t.Helper()
 	var count int64
-	if err := q.db.Model(&model.UserPrivilegeGroup{}).Count(&count).Error; err != nil {
+	if err := q.db.Model(&model.UserPrivilegeGroup{}).Where("user_id = ?", userID).Count(&count).Error; err != nil {
 		q.t.Fatal(err)
 		return 0
 	}

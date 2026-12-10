@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-const permissionAdminGroup = "Admin"
-
 func cancelledContext() context.Context {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -26,8 +24,10 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 		NewPrivilegeGroup   string
 	}
 	type expected struct {
-		success   bool
-		errorCode int
+		success                     bool
+		errorCode                   int
+		group                       string
+		userPrivilegeGroupCallCount int
 	}
 	type testCase struct {
 		name        string
@@ -37,28 +37,32 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 	}
 
 	f := fixture.NewPermissionFixture(t)
-	// +-------------------+-------------------------------+
-	// | Privilege group   | Privileges                    |
-	// +-------------------+-------------------------------+
-	// | Admin             | ChangeAdminPrivilegeRole      |
-	// | Denied            | none                          |
-	// | OldGroup          | none                          |
-	// | NewGroup          | none                          |
-	// +-------------------+-------------------------------+
+	// +-------------------+------------------------------+
+	// | Privilege group   | Privileges                   |
+	// +-------------------+------------------------------+
+	// | Admin             | ChangeAdminPrivilegeRole     |
+	// | Denied            | none                         |
+	// | OldGroup          | none                         |
+	// | NewGroup          | none                         |
+	// +-------------------+------------------------------+
 	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
-		{Code: permissionAdminGroup, Description: "Permission administrator"},
+		{Code: "Admin", Description: "Permission administrator"},
 		{Code: "Denied", Description: "No permissions"},
 		{Code: "OldGroup", Description: "Original"},
 		{Code: "NewGroup", Description: "Updated"},
 	})
 	f.SeedPrivilegeGroupPrivilege(t, fixture.PrivilegeGroupPrivilegeRow{
-		PrivilegeGroupCode: permissionAdminGroup,
+		PrivilegeGroupCode: "Admin",
 		Privilege:          permission.PVChangeAdminPrivilegeRole,
 	})
 	// +---------+------------------+
 	// | User ID | Privilege group |
 	// +---------+------------------+
-	// | 1..5    | OldGroup        |
+	// | 1       | OldGroup        |
+	// | 2       | OldGroup        |
+	// | 3       | OldGroup        |
+	// | 4       | OldGroup        |
+	// | 5       | OldGroup        |
 	// | 6       | unassigned      |
 	// +---------+------------------+
 	f.SeedUserPrivilegeGroup(t, 1, "OldGroup")
@@ -67,68 +71,66 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 	f.SeedUserPrivilegeGroup(t, 4, "OldGroup")
 	f.SeedUserPrivilegeGroup(t, 5, "OldGroup")
 
-	userPrivilegeGroupCallCount := int64(5)
-
 	tests := []testCase{
 		{
 			name:        "returns an error when the repository query is canceled",
-			input:       input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, TargetUserID: 1, NewPrivilegeGroup: "NewGroup"},
-			expected:    expected{errorCode: http.StatusInternalServerError},
+			input:       input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", TargetUserID: 1, NewPrivilegeGroup: "NewGroup"},
+			expected:    expected{errorCode: http.StatusInternalServerError, group: "OldGroup", userPrivilegeGroupCallCount: 1},
 			cancelQuery: true,
 		},
 		{
 			name:     "rejects an empty admin id",
-			input:    input{AdminPrivilegeGroup: permissionAdminGroup, TargetUserID: 1, NewPrivilegeGroup: "NewGroup"},
-			expected: expected{errorCode: http.StatusBadRequest},
+			input:    input{AdminPrivilegeGroup: "Admin", TargetUserID: 1, NewPrivilegeGroup: "NewGroup"},
+			expected: expected{errorCode: http.StatusBadRequest, group: "OldGroup", userPrivilegeGroupCallCount: 1},
 		},
 		{
 			name:     "rejects an empty admin privilege group",
 			input:    input{UserAdminId: 10, TargetUserID: 1, NewPrivilegeGroup: "NewGroup"},
-			expected: expected{errorCode: http.StatusBadRequest},
+			expected: expected{errorCode: http.StatusBadRequest, group: "OldGroup", userPrivilegeGroupCallCount: 1},
 		},
 		{
 			name:     "rejects an empty target user id",
-			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, NewPrivilegeGroup: "NewGroup"},
-			expected: expected{errorCode: http.StatusBadRequest},
+			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", NewPrivilegeGroup: "NewGroup"},
+			expected: expected{errorCode: http.StatusBadRequest, userPrivilegeGroupCallCount: 0},
 		},
 		{
 			name:     "rejects an empty new privilege group",
-			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, TargetUserID: 1},
-			expected: expected{errorCode: http.StatusBadRequest},
+			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", TargetUserID: 1},
+			expected: expected{errorCode: http.StatusBadRequest, group: "OldGroup", userPrivilegeGroupCallCount: 1},
 		},
 		{
 			name:     "rejects a caller without the required privilege",
 			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Denied", TargetUserID: 2, NewPrivilegeGroup: "NewGroup"},
-			expected: expected{errorCode: http.StatusForbidden},
+			expected: expected{errorCode: http.StatusForbidden, group: "OldGroup", userPrivilegeGroupCallCount: 1},
 		},
 		{
 			name:     "rejects a privilege group that does not exist",
-			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, TargetUserID: 3, NewPrivilegeGroup: "Missing"},
-			expected: expected{errorCode: http.StatusBadRequest},
+			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", TargetUserID: 3, NewPrivilegeGroup: "Missing"},
+			expected: expected{errorCode: http.StatusBadRequest, group: "OldGroup", userPrivilegeGroupCallCount: 1},
 		},
 		{
 			name:     "database rejects an overflowing target id without changing assignments",
-			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, TargetUserID: -1, NewPrivilegeGroup: "NewGroup"},
-			expected: expected{errorCode: http.StatusInternalServerError},
+			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", TargetUserID: -1, NewPrivilegeGroup: "NewGroup"},
+			expected: expected{errorCode: http.StatusInternalServerError, userPrivilegeGroupCallCount: 0},
 		},
 		{
 			name:     "updates an existing user privilege group",
-			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, TargetUserID: 4, NewPrivilegeGroup: "NewGroup"},
-			expected: expected{success: true},
+			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", TargetUserID: 4, NewPrivilegeGroup: "NewGroup"},
+			expected: expected{success: true, group: "NewGroup", userPrivilegeGroupCallCount: 1},
 		},
 		{
 			name:     "assigns a privilege group to a user without an existing assignment",
-			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, TargetUserID: 6, NewPrivilegeGroup: "NewGroup"},
-			expected: expected{success: true},
+			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", TargetUserID: 6, NewPrivilegeGroup: "NewGroup"},
+			expected: expected{success: true, group: "NewGroup", userPrivilegeGroupCallCount: 1},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Warm the shared service cache with a live context before testing the
-			// operation, so canceled contexts reach the repository operation under test.
+			// Without warming the cache, a canceled context makes the authorization
+			// check fail while loading privileges, before the operation's own query.
 			cacheResult := f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
-				PrivilegeGroup: permissionAdminGroup,
+				PrivilegeGroup: "Admin",
 				Privilege:      permission.PVChangeAdminPrivilegeRole,
 			})
 			assertTrue(t, "permission cache loaded", cacheResult.Success)
@@ -147,16 +149,13 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 			})
 			assertEqual(t, "ChangeAdminPrivilegeRole() success", tt.expected.success, got.Success)
 			assertEqual(t, "ChangeAdminPrivilegeRole() error code", tt.expected.errorCode, got.ErrorCode)
-			if tt.expected.success && tt.input.TargetUserID == 6 {
-				userPrivilegeGroupCallCount++
-			}
-			assertEqual(t, "UserPrivilegeGroupCount", userPrivilegeGroupCallCount, f.Query.CountUserPrivilegeGroups())
+			userPrivilegeGroupCallCount := 0
 			if tt.input.TargetUserID > 0 {
-				expectedGroup := "OldGroup"
-				if tt.expected.success {
-					expectedGroup = "NewGroup"
-				}
-				assertEqual(t, "Persisted privilege group", expectedGroup, f.Query.FindUserPrivilegeGroup(uint(tt.input.TargetUserID)).PrivilegeGroupCode)
+				userPrivilegeGroupCallCount = int(f.Query.CountUserPrivilegeGroupsByUserID(uint(tt.input.TargetUserID)))
+			}
+			assertEqual(t, "UserPrivilegeGroupCount", tt.expected.userPrivilegeGroupCallCount, userPrivilegeGroupCallCount)
+			if tt.input.TargetUserID > 0 {
+				assertEqual(t, "Persisted privilege group", tt.expected.group, f.Query.FindUserPrivilegeGroup(uint(tt.input.TargetUserID)).PrivilegeGroupCode)
 			}
 		})
 	}
@@ -188,24 +187,24 @@ func TestPermissionAdminService_InsertNewPrivilegeGroup(t *testing.T) {
 	// | Denied            | none                   |
 	// +-------------------+------------------------+
 	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
-		{Code: permissionAdminGroup, Description: "Permission administrator"},
+		{Code: "Admin", Description: "Permission administrator"},
 		{Code: "Denied", Description: "No permissions"},
 	})
 	f.SeedPrivilegeGroupPrivilege(t, fixture.PrivilegeGroupPrivilegeRow{
-		PrivilegeGroupCode: permissionAdminGroup,
+		PrivilegeGroupCode: "Admin",
 		Privilege:          permission.PVInsertPrivilegeGroup,
 	})
 
 	tests := []testCase{
 		{
 			name:        "returns an error when the repository query is canceled",
-			input:       input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, PrivilegeGroup: "Canceled", Description: "Canceled"},
+			input:       input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", PrivilegeGroup: "Canceled", Description: "Canceled"},
 			expected:    expected{errorCode: http.StatusInternalServerError},
 			cancelQuery: true,
 		},
 		{
 			name:     "rejects an empty admin id",
-			input:    input{AdminPrivilegeGroup: permissionAdminGroup, PrivilegeGroup: "NoAdmin", Description: "No admin"},
+			input:    input{AdminPrivilegeGroup: "Admin", PrivilegeGroup: "NoAdmin", Description: "No admin"},
 			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
@@ -215,7 +214,7 @@ func TestPermissionAdminService_InsertNewPrivilegeGroup(t *testing.T) {
 		},
 		{
 			name:     "rejects an empty privilege group code",
-			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, Description: "No code"},
+			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", Description: "No code"},
 			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
@@ -225,12 +224,12 @@ func TestPermissionAdminService_InsertNewPrivilegeGroup(t *testing.T) {
 		},
 		{
 			name:     "inserts a new privilege group",
-			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, PrivilegeGroup: "NewGroup", Description: "Read-only access"},
+			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", PrivilegeGroup: "NewGroup", Description: "Read-only access"},
 			expected: expected{success: true},
 		},
 		{
 			name:     "database rejects a description longer than its column",
-			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, PrivilegeGroup: "TooLong", Description: strings.Repeat("x", 256)},
+			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", PrivilegeGroup: "TooLong", Description: strings.Repeat("x", 256)},
 			expected: expected{errorCode: http.StatusInternalServerError},
 		},
 	}
@@ -238,7 +237,7 @@ func TestPermissionAdminService_InsertNewPrivilegeGroup(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cacheResult := f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
-				PrivilegeGroup: permissionAdminGroup,
+				PrivilegeGroup: "Admin",
 				Privilege:      permission.PVInsertPrivilegeGroup,
 			})
 			assertTrue(t, "permission cache loaded", cacheResult.Success)
@@ -298,19 +297,19 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 	// | Target            | none                    |
 	// +-------------------+-------------------------+
 	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
-		{Code: permissionAdminGroup, Description: "Permission administrator"},
+		{Code: "Admin", Description: "Permission administrator"},
 		{Code: "Denied", Description: "No permissions"},
 		{Code: "Target", Description: "Target group"},
 	})
 	f.SeedPrivilegeGroupPrivilege(t, fixture.PrivilegeGroupPrivilegeRow{
-		PrivilegeGroupCode: permissionAdminGroup,
+		PrivilegeGroupCode: "Admin",
 		Privilege:          permission.PVAssignPrivilegeToGroup,
 	})
 
 	tests := []testCase{
 		{
 			name:        "returns an error when the repository query is canceled",
-			input:       input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, TargetPrivilegeGroup: "Target", PrivilegeCode: "Canceled"},
+			input:       input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", TargetPrivilegeGroup: "Target", PrivilegeCode: "Canceled"},
 			expected:    expected{errorCode: http.StatusInternalServerError},
 			cancelQuery: true,
 		},
@@ -321,17 +320,17 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 		},
 		{
 			name:     "rejects an empty admin id",
-			input:    input{AdminPrivilegeGroup: permissionAdminGroup, TargetPrivilegeGroup: "Target", PrivilegeCode: "Read"},
+			input:    input{AdminPrivilegeGroup: "Admin", TargetPrivilegeGroup: "Target", PrivilegeCode: "Read"},
 			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
 			name:     "rejects an empty privilege code",
-			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, TargetPrivilegeGroup: "Target"},
+			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", TargetPrivilegeGroup: "Target"},
 			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
 			name:     "rejects an empty target group",
-			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, PrivilegeCode: "Read"},
+			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", PrivilegeCode: "Read"},
 			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
@@ -341,17 +340,17 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 		},
 		{
 			name:     "rejects a target group that does not exist",
-			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, TargetPrivilegeGroup: "Missing", PrivilegeCode: "Missing"},
+			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", TargetPrivilegeGroup: "Missing", PrivilegeCode: "Missing"},
 			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
 			name:     "database rejects a privilege code longer than its column without partial assignment",
-			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, TargetPrivilegeGroup: "Target", PrivilegeCode: strings.Repeat("x", 256)},
+			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", TargetPrivilegeGroup: "Target", PrivilegeCode: strings.Repeat("x", 256)},
 			expected: expected{errorCode: http.StatusInternalServerError},
 		},
 		{
 			name:     "assigns a privilege and persists the association",
-			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, TargetPrivilegeGroup: "Target", PrivilegeCode: "Read"},
+			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", TargetPrivilegeGroup: "Target", PrivilegeCode: "Read"},
 			expected: expected{success: true},
 		},
 	}
@@ -359,7 +358,7 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cacheResult := f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
-				PrivilegeGroup: permissionAdminGroup,
+				PrivilegeGroup: "Admin",
 				Privilege:      permission.PVAssignPrivilegeToGroup,
 			})
 			assertTrue(t, "permission cache loaded", cacheResult.Success)
@@ -421,20 +420,20 @@ func TestPermissionAdminService_HasPrivilege(t *testing.T) {
 	// | CacheGroup        | CachedRead     |
 	// +-------------------+----------------+
 	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
-		{Code: permissionAdminGroup, Description: "Permission administrator"},
+		{Code: "Admin", Description: "Permission administrator"},
 		{Code: "Denied", Description: "No permissions"},
 		{Code: "CacheGroup", Description: "Cache test"},
 	})
 	f.SeedPrivilegeGroupPrivileges(t, []fixture.PrivilegeGroupPrivilegeRow{
-		{PrivilegeGroupCode: permissionAdminGroup, Privilege: "Read"},
-		{PrivilegeGroupCode: permissionAdminGroup, Privilege: "CachedRead"},
+		{PrivilegeGroupCode: "Admin", Privilege: "Read"},
+		{PrivilegeGroupCode: "Admin", Privilege: "CachedRead"},
 		{PrivilegeGroupCode: "CacheGroup", Privilege: "CachedRead"},
 	})
 
 	tests := []testCase{
 		{
 			name:        "returns an internal error when loading the permission map fails",
-			input:       input{PrivilegeGroup: permissionAdminGroup, Privilege: "Read"},
+			input:       input{PrivilegeGroup: "Admin", Privilege: "Read"},
 			expected:    expected{errorCode: http.StatusInternalServerError},
 			cancelQuery: true,
 		},
@@ -445,17 +444,17 @@ func TestPermissionAdminService_HasPrivilege(t *testing.T) {
 		},
 		{
 			name:     "rejects an empty privilege code",
-			input:    input{PrivilegeGroup: permissionAdminGroup},
+			input:    input{PrivilegeGroup: "Admin"},
 			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
 			name:     "allows a granted privilege",
-			input:    input{PrivilegeGroup: permissionAdminGroup, Privilege: "Read"},
+			input:    input{PrivilegeGroup: "Admin", Privilege: "Read"},
 			expected: expected{success: true, isAllowed: true},
 		},
 		{
 			name:     "denies a privilege that is not granted",
-			input:    input{PrivilegeGroup: permissionAdminGroup, Privilege: "Delete"},
+			input:    input{PrivilegeGroup: "Admin", Privilege: "Delete"},
 			expected: expected{success: true},
 		},
 		{
@@ -529,8 +528,8 @@ func TestPermissionAdminService_GetAdminGroupPrivilege(t *testing.T) {
 	// | 42      | Admin            |
 	// | 99      | unassigned       |
 	// +---------+------------------+
-	f.SeedPrivilegeGroup(t, fixture.PrivilegeGroupRow{Code: permissionAdminGroup, Description: "Admin"})
-	f.SeedUserPrivilegeGroup(t, 42, permissionAdminGroup)
+	f.SeedPrivilegeGroup(t, fixture.PrivilegeGroupRow{Code: "Admin", Description: "Admin"})
+	f.SeedUserPrivilegeGroup(t, 42, "Admin")
 
 	tests := []testCase{
 		{
@@ -546,7 +545,7 @@ func TestPermissionAdminService_GetAdminGroupPrivilege(t *testing.T) {
 		{
 			name:     "returns the assigned privilege group",
 			input:    input{UserAdminId: 42},
-			expected: expected{success: true, adminPrivilegeGroup: permissionAdminGroup},
+			expected: expected{success: true, adminPrivilegeGroup: "Admin"},
 		},
 		{
 			name:     "returns an empty group when the admin has no assignment",
@@ -596,7 +595,7 @@ func TestPermissionAdminService_CheckAdminGroupPrivilegeExists(t *testing.T) {
 	// | Denied            | No permissions         |
 	// +-------------------+------------------------+
 	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
-		{Code: permissionAdminGroup, Description: "Permission administrator"},
+		{Code: "Admin", Description: "Permission administrator"},
 		{Code: "Denied", Description: "No permissions"},
 	})
 	// The Ghost mapping grants the check permission to a group that does not exist.
@@ -607,14 +606,14 @@ func TestPermissionAdminService_CheckAdminGroupPrivilegeExists(t *testing.T) {
 	// | Ghost             | CheckAdminGroupPrivilegeExists   |
 	// +-------------------+----------------------------------+
 	f.SeedPrivilegeGroupPrivileges(t, []fixture.PrivilegeGroupPrivilegeRow{
-		{PrivilegeGroupCode: permissionAdminGroup, Privilege: permission.PVCheckAdminGroupPrivilegeExists},
+		{PrivilegeGroupCode: "Admin", Privilege: permission.PVCheckAdminGroupPrivilegeExists},
 		{PrivilegeGroupCode: "Ghost", Privilege: permission.PVCheckAdminGroupPrivilegeExists},
 	})
 
 	tests := []testCase{
 		{
 			name:        "returns an internal error when the group lookup is canceled",
-			input:       input{AdminPrivilegeGroup: permissionAdminGroup},
+			input:       input{AdminPrivilegeGroup: "Admin"},
 			expected:    expected{errorCode: http.StatusInternalServerError},
 			cancelQuery: true,
 		},
@@ -629,7 +628,7 @@ func TestPermissionAdminService_CheckAdminGroupPrivilegeExists(t *testing.T) {
 		},
 		{
 			name:     "returns true for an existing privilege group",
-			input:    input{AdminPrivilegeGroup: permissionAdminGroup},
+			input:    input{AdminPrivilegeGroup: "Admin"},
 			expected: expected{success: true, isExists: true},
 		},
 		{
@@ -642,7 +641,7 @@ func TestPermissionAdminService_CheckAdminGroupPrivilegeExists(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cacheResult := f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
-				PrivilegeGroup: permissionAdminGroup,
+				PrivilegeGroup: "Admin",
 				Privilege:      permission.PVCheckAdminGroupPrivilegeExists,
 			})
 			assertTrue(t, "permission cache loaded", cacheResult.Success)
@@ -693,20 +692,20 @@ func TestPermissionAdminService_FilterPrivilegeGroup(t *testing.T) {
 	// | Writers           | none                    |
 	// +-------------------+-------------------------+
 	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
-		{Code: permissionAdminGroup, Description: "Permission administrator"},
+		{Code: "Admin", Description: "Permission administrator"},
 		{Code: "Denied", Description: "No permissions"},
 		{Code: "Readers", Description: "Read-only"},
 		{Code: "Writers", Description: "Write access"},
 	})
 	f.SeedPrivilegeGroupPrivilege(t, fixture.PrivilegeGroupPrivilegeRow{
-		PrivilegeGroupCode: permissionAdminGroup,
+		PrivilegeGroupCode: "Admin",
 		Privilege:          permission.PVFilterPrivilegeGroup,
 	})
 
 	tests := []testCase{
 		{
 			name:        "returns an internal error when the list query is canceled",
-			input:       input{AdminPrivilegeGroup: permissionAdminGroup, AdminUserId: 10, Page: 1, Limit: 10},
+			input:       input{AdminPrivilegeGroup: "Admin", AdminUserId: 10, Page: 1, Limit: 10},
 			expected:    expected{errorCode: http.StatusInternalServerError},
 			cancelQuery: true,
 		},
@@ -717,17 +716,17 @@ func TestPermissionAdminService_FilterPrivilegeGroup(t *testing.T) {
 		},
 		{
 			name:     "rejects an empty admin id",
-			input:    input{AdminPrivilegeGroup: permissionAdminGroup, Page: 1, Limit: 10},
+			input:    input{AdminPrivilegeGroup: "Admin", Page: 1, Limit: 10},
 			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
 			name:     "rejects an invalid page",
-			input:    input{AdminPrivilegeGroup: permissionAdminGroup, AdminUserId: 10, Page: 0, Limit: 10},
+			input:    input{AdminPrivilegeGroup: "Admin", AdminUserId: 10, Page: 0, Limit: 10},
 			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
 			name:     "rejects an invalid limit",
-			input:    input{AdminPrivilegeGroup: permissionAdminGroup, AdminUserId: 10, Page: 1},
+			input:    input{AdminPrivilegeGroup: "Admin", AdminUserId: 10, Page: 1},
 			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
@@ -737,17 +736,17 @@ func TestPermissionAdminService_FilterPrivilegeGroup(t *testing.T) {
 		},
 		{
 			name:     "returns the first page and total count",
-			input:    input{AdminPrivilegeGroup: permissionAdminGroup, AdminUserId: 10, Page: 1, Limit: 2},
+			input:    input{AdminPrivilegeGroup: "Admin", AdminUserId: 10, Page: 1, Limit: 2},
 			expected: expected{success: true, listCount: 2, totalRows: 4},
 		},
 		{
 			name:     "returns the last page",
-			input:    input{AdminPrivilegeGroup: permissionAdminGroup, AdminUserId: 10, Page: 2, Limit: 2},
+			input:    input{AdminPrivilegeGroup: "Admin", AdminUserId: 10, Page: 2, Limit: 2},
 			expected: expected{success: true, listCount: 2, totalRows: 4},
 		},
 		{
 			name:     "returns an empty page while preserving the total count",
-			input:    input{AdminPrivilegeGroup: permissionAdminGroup, AdminUserId: 10, Page: 5, Limit: 1},
+			input:    input{AdminPrivilegeGroup: "Admin", AdminUserId: 10, Page: 5, Limit: 1},
 			expected: expected{success: true, totalRows: 4},
 		},
 	}
@@ -755,7 +754,7 @@ func TestPermissionAdminService_FilterPrivilegeGroup(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cacheResult := f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
-				PrivilegeGroup: permissionAdminGroup,
+				PrivilegeGroup: "Admin",
 				Privilege:      permission.PVFilterPrivilegeGroup,
 			})
 			assertTrue(t, "permission cache loaded", cacheResult.Success)
@@ -816,13 +815,13 @@ func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
 	// | Other             | Delete          |
 	// +-------------------+-----------------+
 	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
-		{Code: permissionAdminGroup, Description: "Permission administrator"},
+		{Code: "Admin", Description: "Permission administrator"},
 		{Code: "Denied", Description: "No permissions"},
 		{Code: "Target", Description: "Target"},
 		{Code: "Other", Description: "Other"},
 	})
 	f.SeedPrivilegeGroupPrivileges(t, []fixture.PrivilegeGroupPrivilegeRow{
-		{PrivilegeGroupCode: permissionAdminGroup, Privilege: permission.PVFilterPrivilege},
+		{PrivilegeGroupCode: "Admin", Privilege: permission.PVFilterPrivilege},
 		{PrivilegeGroupCode: "Target", Privilege: "Read"},
 		{PrivilegeGroupCode: "Target", Privilege: "Write"},
 		{PrivilegeGroupCode: "Other", Privilege: "Delete"},
@@ -831,7 +830,7 @@ func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
 	tests := []testCase{
 		{
 			name:        "returns an internal error when the list query is canceled",
-			input:       input{AdminPrivilegeGroup: permissionAdminGroup, AdminUserId: 10, PrivilegeGroup: "Target", Page: 1, Limit: 10},
+			input:       input{AdminPrivilegeGroup: "Admin", AdminUserId: 10, PrivilegeGroup: "Target", Page: 1, Limit: 10},
 			expected:    expected{errorCode: http.StatusInternalServerError},
 			cancelQuery: true,
 		},
@@ -842,22 +841,22 @@ func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
 		},
 		{
 			name:     "rejects an empty admin id",
-			input:    input{AdminPrivilegeGroup: permissionAdminGroup, PrivilegeGroup: "Target", Page: 1, Limit: 10},
+			input:    input{AdminPrivilegeGroup: "Admin", PrivilegeGroup: "Target", Page: 1, Limit: 10},
 			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
 			name:     "rejects an empty privilege group",
-			input:    input{AdminPrivilegeGroup: permissionAdminGroup, AdminUserId: 10, Page: 1, Limit: 10},
+			input:    input{AdminPrivilegeGroup: "Admin", AdminUserId: 10, Page: 1, Limit: 10},
 			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
 			name:     "rejects an invalid page",
-			input:    input{AdminPrivilegeGroup: permissionAdminGroup, AdminUserId: 10, PrivilegeGroup: "Target", Limit: 10},
+			input:    input{AdminPrivilegeGroup: "Admin", AdminUserId: 10, PrivilegeGroup: "Target", Limit: 10},
 			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
 			name:     "rejects an invalid limit",
-			input:    input{AdminPrivilegeGroup: permissionAdminGroup, AdminUserId: 10, PrivilegeGroup: "Target", Page: 1},
+			input:    input{AdminPrivilegeGroup: "Admin", AdminUserId: 10, PrivilegeGroup: "Target", Page: 1},
 			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
@@ -867,17 +866,17 @@ func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
 		},
 		{
 			name:     "returns the first page of privileges assigned to the requested group",
-			input:    input{AdminPrivilegeGroup: permissionAdminGroup, AdminUserId: 10, PrivilegeGroup: "Target", Page: 1, Limit: 1},
+			input:    input{AdminPrivilegeGroup: "Admin", AdminUserId: 10, PrivilegeGroup: "Target", Page: 1, Limit: 1},
 			expected: expected{success: true, listCount: 1, totalRows: 2},
 		},
 		{
 			name:     "returns the remaining privilege on the last page",
-			input:    input{AdminPrivilegeGroup: permissionAdminGroup, AdminUserId: 10, PrivilegeGroup: "Target", Page: 2, Limit: 1},
+			input:    input{AdminPrivilegeGroup: "Admin", AdminUserId: 10, PrivilegeGroup: "Target", Page: 2, Limit: 1},
 			expected: expected{success: true, listCount: 1, totalRows: 2},
 		},
 		{
 			name:     "returns no rows and a zero total for an empty group",
-			input:    input{AdminPrivilegeGroup: permissionAdminGroup, AdminUserId: 10, PrivilegeGroup: "Empty", Page: 1, Limit: 10},
+			input:    input{AdminPrivilegeGroup: "Admin", AdminUserId: 10, PrivilegeGroup: "Empty", Page: 1, Limit: 10},
 			expected: expected{success: true},
 		},
 	}
@@ -885,7 +884,7 @@ func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cacheResult := f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
-				PrivilegeGroup: permissionAdminGroup,
+				PrivilegeGroup: "Admin",
 				Privilege:      permission.PVFilterPrivilege,
 			})
 			assertTrue(t, "permission cache loaded", cacheResult.Success)
