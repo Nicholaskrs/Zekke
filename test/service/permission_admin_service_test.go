@@ -12,22 +12,6 @@ import (
 
 const permissionAdminGroup = "Admin"
 
-func seedPermissionAdmin(t *testing.T, f *fixture.PermissionFixture, privileges ...string) {
-	t.Helper()
-	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
-		{Code: permissionAdminGroup, Description: "Permission administrator"},
-		{Code: "Denied", Description: "No permissions"},
-	})
-	rows := make([]fixture.PrivilegeGroupPrivilegeRow, 0, len(privileges))
-	for _, privilege := range privileges {
-		rows = append(rows, fixture.PrivilegeGroupPrivilegeRow{
-			PrivilegeGroupCode: permissionAdminGroup,
-			Privilege:          privilege,
-		})
-	}
-	f.SeedPrivilegeGroupPrivileges(t, rows)
-}
-
 func cancelledContext() context.Context {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -42,10 +26,8 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 		NewPrivilegeGroup   string
 	}
 	type expected struct {
-		success        bool
-		errorCode      int
-		persistedGroup string
-		countDelta     int64
+		success   bool
+		errorCode int
 	}
 	type testCase struct {
 		name        string
@@ -55,37 +37,54 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 	}
 
 	f := fixture.NewPermissionFixture(t)
-	seedPermissionAdmin(t, f, permission.PVChangeAdminPrivilegeRole)
+	// +-------------------+-------------------------------+
+	// | Privilege group   | Privileges                    |
+	// +-------------------+-------------------------------+
+	// | Admin             | ChangeAdminPrivilegeRole      |
+	// | Denied            | none                          |
+	// | OldGroup          | none                          |
+	// | NewGroup          | none                          |
+	// +-------------------+-------------------------------+
 	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
+		{Code: permissionAdminGroup, Description: "Permission administrator"},
+		{Code: "Denied", Description: "No permissions"},
 		{Code: "OldGroup", Description: "Original"},
 		{Code: "NewGroup", Description: "Updated"},
 	})
-	for _, userID := range []uint{1, 2, 3, 4, 5} {
-		f.SeedUserPrivilegeGroup(t, userID, "OldGroup")
-	}
+	f.SeedPrivilegeGroupPrivilege(t, fixture.PrivilegeGroupPrivilegeRow{
+		PrivilegeGroupCode: permissionAdminGroup,
+		Privilege:          permission.PVChangeAdminPrivilegeRole,
+	})
+	// +---------+------------------+
+	// | User ID | Privilege group |
+	// +---------+------------------+
+	// | 1..5    | OldGroup        |
+	// | 6       | unassigned      |
+	// +---------+------------------+
+	f.SeedUserPrivilegeGroup(t, 1, "OldGroup")
+	f.SeedUserPrivilegeGroup(t, 2, "OldGroup")
+	f.SeedUserPrivilegeGroup(t, 3, "OldGroup")
+	f.SeedUserPrivilegeGroup(t, 4, "OldGroup")
+	f.SeedUserPrivilegeGroup(t, 5, "OldGroup")
 
-	// Load the permission cache before the dependency-failure case.
-	assertTrue(t, "admin can change privilege roles", f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
-		PrivilegeGroup: permissionAdminGroup,
-		Privilege:      permission.PVChangeAdminPrivilegeRole,
-	}).IsAllowed)
+	userPrivilegeGroupCallCount := int64(5)
 
 	tests := []testCase{
 		{
 			name:        "returns an error when the repository query is canceled",
 			input:       input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, TargetUserID: 1, NewPrivilegeGroup: "NewGroup"},
-			expected:    expected{errorCode: http.StatusInternalServerError, persistedGroup: "OldGroup"},
+			expected:    expected{errorCode: http.StatusInternalServerError},
 			cancelQuery: true,
 		},
 		{
 			name:     "rejects an empty admin id",
 			input:    input{AdminPrivilegeGroup: permissionAdminGroup, TargetUserID: 1, NewPrivilegeGroup: "NewGroup"},
-			expected: expected{errorCode: http.StatusBadRequest, persistedGroup: "OldGroup"},
+			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
 			name:     "rejects an empty admin privilege group",
 			input:    input{UserAdminId: 10, TargetUserID: 1, NewPrivilegeGroup: "NewGroup"},
-			expected: expected{errorCode: http.StatusBadRequest, persistedGroup: "OldGroup"},
+			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
 			name:     "rejects an empty target user id",
@@ -95,17 +94,17 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 		{
 			name:     "rejects an empty new privilege group",
 			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, TargetUserID: 1},
-			expected: expected{errorCode: http.StatusBadRequest, persistedGroup: "OldGroup"},
+			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
 			name:     "rejects a caller without the required privilege",
 			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Denied", TargetUserID: 2, NewPrivilegeGroup: "NewGroup"},
-			expected: expected{errorCode: http.StatusForbidden, persistedGroup: "OldGroup"},
+			expected: expected{errorCode: http.StatusForbidden},
 		},
 		{
 			name:     "rejects a privilege group that does not exist",
 			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, TargetUserID: 3, NewPrivilegeGroup: "Missing"},
-			expected: expected{errorCode: http.StatusBadRequest, persistedGroup: "OldGroup"},
+			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
 			name:     "database rejects an overflowing target id without changing assignments",
@@ -115,22 +114,30 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 		{
 			name:     "updates an existing user privilege group",
 			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, TargetUserID: 4, NewPrivilegeGroup: "NewGroup"},
-			expected: expected{success: true, persistedGroup: "NewGroup"},
+			expected: expected{success: true},
 		},
 		{
 			name:     "assigns a privilege group to a user without an existing assignment",
 			input:    input{UserAdminId: 10, AdminPrivilegeGroup: permissionAdminGroup, TargetUserID: 6, NewPrivilegeGroup: "NewGroup"},
-			expected: expected{success: true, persistedGroup: "NewGroup", countDelta: 1},
+			expected: expected{success: true},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// Warm the shared service cache with a live context before testing the
+			// operation, so canceled contexts reach the repository operation under test.
+			cacheResult := f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
+				PrivilegeGroup: permissionAdminGroup,
+				Privilege:      permission.PVChangeAdminPrivilegeRole,
+			})
+			assertTrue(t, "permission cache loaded", cacheResult.Success)
+			assertTrue(t, "admin can change privilege roles", cacheResult.IsAllowed)
+
 			ctx := context.Background()
 			if tt.cancelQuery {
 				ctx = cancelledContext()
 			}
-			initialCount := f.Query.CountUserPrivilegeGroups()
 			got := f.Service.ChangeAdminPrivilegeRole(ctx, &permissionSvc.ChangeAdminPrivilegeRoleIn{
 				Trace:               fixture.TestTrace(),
 				UserAdminId:         tt.input.UserAdminId,
@@ -140,9 +147,16 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 			})
 			assertEqual(t, "ChangeAdminPrivilegeRole() success", tt.expected.success, got.Success)
 			assertEqual(t, "ChangeAdminPrivilegeRole() error code", tt.expected.errorCode, got.ErrorCode)
-			assertEqual(t, "UserPrivilegeGroupCount", initialCount+tt.expected.countDelta, f.Query.CountUserPrivilegeGroups())
-			if tt.input.TargetUserID > 0 && tt.expected.persistedGroup != "" {
-				assertEqual(t, "Persisted privilege group", tt.expected.persistedGroup, f.Query.FindUserPrivilegeGroup(uint(tt.input.TargetUserID)).PrivilegeGroupCode)
+			if tt.expected.success && tt.input.TargetUserID == 6 {
+				userPrivilegeGroupCallCount++
+			}
+			assertEqual(t, "UserPrivilegeGroupCount", userPrivilegeGroupCallCount, f.Query.CountUserPrivilegeGroups())
+			if tt.input.TargetUserID > 0 {
+				expectedGroup := "OldGroup"
+				if tt.expected.success {
+					expectedGroup = "NewGroup"
+				}
+				assertEqual(t, "Persisted privilege group", expectedGroup, f.Query.FindUserPrivilegeGroup(uint(tt.input.TargetUserID)).PrivilegeGroupCode)
 			}
 		})
 	}
@@ -167,11 +181,21 @@ func TestPermissionAdminService_InsertNewPrivilegeGroup(t *testing.T) {
 	}
 
 	f := fixture.NewPermissionFixture(t)
-	seedPermissionAdmin(t, f, permission.PVInsertPrivilegeGroup)
-	assertTrue(t, "admin can insert privilege groups", f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
-		PrivilegeGroup: permissionAdminGroup,
-		Privilege:      permission.PVInsertPrivilegeGroup,
-	}).IsAllowed)
+	// +-------------------+------------------------+
+	// | Privilege group   | Privileges             |
+	// +-------------------+------------------------+
+	// | Admin             | InsertPrivilegeGroup   |
+	// | Denied            | none                   |
+	// +-------------------+------------------------+
+	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
+		{Code: permissionAdminGroup, Description: "Permission administrator"},
+		{Code: "Denied", Description: "No permissions"},
+	})
+	f.SeedPrivilegeGroupPrivilege(t, fixture.PrivilegeGroupPrivilegeRow{
+		PrivilegeGroupCode: permissionAdminGroup,
+		Privilege:          permission.PVInsertPrivilegeGroup,
+	})
+
 	tests := []testCase{
 		{
 			name:        "returns an error when the repository query is canceled",
@@ -213,6 +237,13 @@ func TestPermissionAdminService_InsertNewPrivilegeGroup(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			cacheResult := f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
+				PrivilegeGroup: permissionAdminGroup,
+				Privilege:      permission.PVInsertPrivilegeGroup,
+			})
+			assertTrue(t, "permission cache loaded", cacheResult.Success)
+			assertTrue(t, "admin can insert privilege groups", cacheResult.IsAllowed)
+
 			ctx := context.Background()
 			if tt.cancelQuery {
 				ctx = cancelledContext()
@@ -232,12 +263,10 @@ func TestPermissionAdminService_InsertNewPrivilegeGroup(t *testing.T) {
 				assertEqual(t, "PrivilegeGroup.Code", tt.input.PrivilegeGroup, group.Code)
 				assertEqual(t, "PrivilegeGroup.Description", tt.input.Description, group.Description)
 				assertEqual(t, "PrivilegeGroupCount", countBefore+1, f.Query.CountPrivilegeGroups())
-			} else {
-				assertEqual(t, "PrivilegeGroupCount", countBefore, f.Query.CountPrivilegeGroups())
-				if tt.input.PrivilegeGroup != "" {
-					assertEqual(t, "Failed privilege group count", int64(0), f.Query.CountPrivilegeGroupsByCode(tt.input.PrivilegeGroup))
-				}
+				return
 			}
+			assertEqual(t, "PrivilegeGroupCount", countBefore, f.Query.CountPrivilegeGroups())
+			assertEqual(t, "Failed privilege group count", int64(0), f.Query.CountPrivilegeGroupsByCode(tt.input.PrivilegeGroup))
 		})
 	}
 }
@@ -261,12 +290,22 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 	}
 
 	f := fixture.NewPermissionFixture(t)
-	seedPermissionAdmin(t, f, permission.PVAssignPrivilegeToGroup)
-	f.SeedPrivilegeGroup(t, fixture.PrivilegeGroupRow{Code: "Target", Description: "Target group"})
-	assertTrue(t, "admin can assign privileges", f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
-		PrivilegeGroup: permissionAdminGroup,
-		Privilege:      permission.PVAssignPrivilegeToGroup,
-	}).IsAllowed)
+	// +-------------------+-------------------------+
+	// | Privilege group   | Privileges              |
+	// +-------------------+-------------------------+
+	// | Admin             | AssignPrivilegeToGroup  |
+	// | Denied            | none                    |
+	// | Target            | none                    |
+	// +-------------------+-------------------------+
+	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
+		{Code: permissionAdminGroup, Description: "Permission administrator"},
+		{Code: "Denied", Description: "No permissions"},
+		{Code: "Target", Description: "Target group"},
+	})
+	f.SeedPrivilegeGroupPrivilege(t, fixture.PrivilegeGroupPrivilegeRow{
+		PrivilegeGroupCode: permissionAdminGroup,
+		Privilege:          permission.PVAssignPrivilegeToGroup,
+	})
 
 	tests := []testCase{
 		{
@@ -319,6 +358,13 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			cacheResult := f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
+				PrivilegeGroup: permissionAdminGroup,
+				Privilege:      permission.PVAssignPrivilegeToGroup,
+			})
+			assertTrue(t, "permission cache loaded", cacheResult.Success)
+			assertTrue(t, "admin can assign privileges", cacheResult.IsAllowed)
+
 			ctx := context.Background()
 			if tt.cancelQuery {
 				ctx = cancelledContext()
@@ -340,9 +386,9 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 				}
 				assertEqual(t, "PrivilegeGroupPrivilege.Privilege", tt.input.PrivilegeCode, privileges[0].Privilege)
 				assertEqual(t, "PrivilegeGroupPrivilegeCount", initialCount+1, f.Query.CountPrivilegeGroupPrivileges())
-			} else {
-				assertEqual(t, "PrivilegeGroupPrivilegeCount", initialCount, f.Query.CountPrivilegeGroupPrivileges())
+				return
 			}
+			assertEqual(t, "PrivilegeGroupPrivilegeCount", initialCount, f.Query.CountPrivilegeGroupPrivileges())
 		})
 	}
 }
@@ -366,11 +412,23 @@ func TestPermissionAdminService_HasPrivilege(t *testing.T) {
 	}
 
 	f := fixture.NewPermissionFixture(t)
-	seedPermissionAdmin(t, f, "Read", "CachedRead")
-	f.SeedPrivilegeGroup(t, fixture.PrivilegeGroupRow{Code: "CacheGroup", Description: "Cache test"})
-	f.SeedPrivilegeGroupPrivilege(t, fixture.PrivilegeGroupPrivilegeRow{
-		PrivilegeGroupCode: "CacheGroup",
-		Privilege:          "CachedRead",
+	// +-------------------+----------------+
+	// | Privilege group   | Privileges     |
+	// +-------------------+----------------+
+	// | Admin             | Read           |
+	// | Admin             | CachedRead     |
+	// | Denied            | none           |
+	// | CacheGroup        | CachedRead     |
+	// +-------------------+----------------+
+	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
+		{Code: permissionAdminGroup, Description: "Permission administrator"},
+		{Code: "Denied", Description: "No permissions"},
+		{Code: "CacheGroup", Description: "Cache test"},
+	})
+	f.SeedPrivilegeGroupPrivileges(t, []fixture.PrivilegeGroupPrivilegeRow{
+		{PrivilegeGroupCode: permissionAdminGroup, Privilege: "Read"},
+		{PrivilegeGroupCode: permissionAdminGroup, Privilege: "CachedRead"},
+		{PrivilegeGroupCode: "CacheGroup", Privilege: "CachedRead"},
 	})
 
 	tests := []testCase{
@@ -465,6 +523,12 @@ func TestPermissionAdminService_GetAdminGroupPrivilege(t *testing.T) {
 	}
 
 	f := fixture.NewPermissionFixture(t)
+	// +---------+------------------+
+	// | User ID | Privilege group |
+	// +---------+------------------+
+	// | 42      | Admin            |
+	// | 99      | unassigned       |
+	// +---------+------------------+
 	f.SeedPrivilegeGroup(t, fixture.PrivilegeGroupRow{Code: permissionAdminGroup, Description: "Admin"})
 	f.SeedUserPrivilegeGroup(t, 42, permissionAdminGroup)
 
@@ -525,15 +589,27 @@ func TestPermissionAdminService_CheckAdminGroupPrivilegeExists(t *testing.T) {
 	}
 
 	f := fixture.NewPermissionFixture(t)
-	seedPermissionAdmin(t, f, permission.PVCheckAdminGroupPrivilegeExists)
-	f.SeedPrivilegeGroupPrivilege(t, fixture.PrivilegeGroupPrivilegeRow{
-		PrivilegeGroupCode: "Ghost",
-		Privilege:          permission.PVCheckAdminGroupPrivilegeExists,
+	// +-------------------+------------------------+
+	// | Privilege group   | Description            |
+	// +-------------------+------------------------+
+	// | Admin             | Permission administrator |
+	// | Denied            | No permissions         |
+	// +-------------------+------------------------+
+	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
+		{Code: permissionAdminGroup, Description: "Permission administrator"},
+		{Code: "Denied", Description: "No permissions"},
 	})
-	assertTrue(t, "admin can check privilege groups", f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
-		PrivilegeGroup: permissionAdminGroup,
-		Privilege:      permission.PVCheckAdminGroupPrivilegeExists,
-	}).IsAllowed)
+	// The Ghost mapping grants the check permission to a group that does not exist.
+	// +-------------------+----------------------------------+
+	// | Mapping group     | Privilege                        |
+	// +-------------------+----------------------------------+
+	// | Admin             | CheckAdminGroupPrivilegeExists   |
+	// | Ghost             | CheckAdminGroupPrivilegeExists   |
+	// +-------------------+----------------------------------+
+	f.SeedPrivilegeGroupPrivileges(t, []fixture.PrivilegeGroupPrivilegeRow{
+		{PrivilegeGroupCode: permissionAdminGroup, Privilege: permission.PVCheckAdminGroupPrivilegeExists},
+		{PrivilegeGroupCode: "Ghost", Privilege: permission.PVCheckAdminGroupPrivilegeExists},
+	})
 
 	tests := []testCase{
 		{
@@ -565,6 +641,13 @@ func TestPermissionAdminService_CheckAdminGroupPrivilegeExists(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			cacheResult := f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
+				PrivilegeGroup: permissionAdminGroup,
+				Privilege:      permission.PVCheckAdminGroupPrivilegeExists,
+			})
+			assertTrue(t, "permission cache loaded", cacheResult.Success)
+			assertTrue(t, "admin can check privilege groups", cacheResult.IsAllowed)
+
 			ctx := context.Background()
 			if tt.cancelQuery {
 				ctx = cancelledContext()
@@ -601,15 +684,24 @@ func TestPermissionAdminService_FilterPrivilegeGroup(t *testing.T) {
 	}
 
 	f := fixture.NewPermissionFixture(t)
-	seedPermissionAdmin(t, f, permission.PVFilterPrivilegeGroup)
+	// +-------------------+-------------------------+
+	// | Privilege group   | Privileges              |
+	// +-------------------+-------------------------+
+	// | Admin             | FilterPrivilegeGroup    |
+	// | Denied            | none                    |
+	// | Readers           | none                    |
+	// | Writers           | none                    |
+	// +-------------------+-------------------------+
 	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
+		{Code: permissionAdminGroup, Description: "Permission administrator"},
+		{Code: "Denied", Description: "No permissions"},
 		{Code: "Readers", Description: "Read-only"},
 		{Code: "Writers", Description: "Write access"},
 	})
-	assertTrue(t, "admin can filter privilege groups", f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
-		PrivilegeGroup: permissionAdminGroup,
-		Privilege:      permission.PVFilterPrivilegeGroup,
-	}).IsAllowed)
+	f.SeedPrivilegeGroupPrivilege(t, fixture.PrivilegeGroupPrivilegeRow{
+		PrivilegeGroupCode: permissionAdminGroup,
+		Privilege:          permission.PVFilterPrivilegeGroup,
+	})
 
 	tests := []testCase{
 		{
@@ -662,6 +754,13 @@ func TestPermissionAdminService_FilterPrivilegeGroup(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			cacheResult := f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
+				PrivilegeGroup: permissionAdminGroup,
+				Privilege:      permission.PVFilterPrivilegeGroup,
+			})
+			assertTrue(t, "permission cache loaded", cacheResult.Success)
+			assertTrue(t, "admin can filter privilege groups", cacheResult.IsAllowed)
+
 			ctx := context.Background()
 			if tt.cancelQuery {
 				ctx = cancelledContext()
@@ -708,20 +807,26 @@ func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
 	}
 
 	f := fixture.NewPermissionFixture(t)
-	seedPermissionAdmin(t, f, permission.PVFilterPrivilege)
+	// +-------------------+-----------------+
+	// | Privilege group   | Privileges      |
+	// +-------------------+-----------------+
+	// | Admin             | FilterPrivilege |
+	// | Denied            | none            |
+	// | Target            | Read, Write     |
+	// | Other             | Delete          |
+	// +-------------------+-----------------+
 	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
+		{Code: permissionAdminGroup, Description: "Permission administrator"},
+		{Code: "Denied", Description: "No permissions"},
 		{Code: "Target", Description: "Target"},
 		{Code: "Other", Description: "Other"},
 	})
 	f.SeedPrivilegeGroupPrivileges(t, []fixture.PrivilegeGroupPrivilegeRow{
+		{PrivilegeGroupCode: permissionAdminGroup, Privilege: permission.PVFilterPrivilege},
 		{PrivilegeGroupCode: "Target", Privilege: "Read"},
 		{PrivilegeGroupCode: "Target", Privilege: "Write"},
 		{PrivilegeGroupCode: "Other", Privilege: "Delete"},
 	})
-	assertTrue(t, "admin can filter group privileges", f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
-		PrivilegeGroup: permissionAdminGroup,
-		Privilege:      permission.PVFilterPrivilege,
-	}).IsAllowed)
 
 	tests := []testCase{
 		{
@@ -779,6 +884,13 @@ func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			cacheResult := f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
+				PrivilegeGroup: permissionAdminGroup,
+				Privilege:      permission.PVFilterPrivilege,
+			})
+			assertTrue(t, "permission cache loaded", cacheResult.Success)
+			assertTrue(t, "admin can filter group privileges", cacheResult.IsAllowed)
+
 			ctx := context.Background()
 			if tt.cancelQuery {
 				ctx = cancelledContext()
