@@ -16,7 +16,7 @@ func initSeeder(DB *gorm.DB, password string, log logger.Logger) (err error) {
 	}
 	for _, char := range password {
 		if char > 127 {
-			return fmt.Errorf("seed administrator password must contain only ASCII characters, as required by admin login")
+			return helpers.Err("seed administrator password must contain only ASCII characters, as required by admin login")
 		}
 	}
 	if password == "toor" {
