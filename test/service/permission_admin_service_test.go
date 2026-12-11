@@ -328,11 +328,9 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 			expected: expected{errorCode: http.StatusBadRequest, errorMessage: "TargetPrivilegeGroup empty"},
 		},
 		{
-			// TODO(bug): AssignPrivilegeToGroup returns 401 for a missing permission,
-			// while every other method in this service returns 403.
 			name:     "rejects an admin group without the permission",
 			input:    input{AdminPrivilegeGroup: "Denied", UserAdminId: 10, PrivilegeCode: "Priv4", TargetPrivilegeGroup: "TargetGroup"},
-			expected: expected{errorCode: http.StatusUnauthorized, errorMessage: "Unauthorized"},
+			expected: expected{errorCode: http.StatusForbidden, errorMessage: "Admin has no permission"},
 		},
 		{
 			name:     "rejects a target group that doesn't exist",
