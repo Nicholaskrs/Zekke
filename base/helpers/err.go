@@ -1,6 +1,15 @@
 package helpers
 
-import "fmt"
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http"
+	dto "template-go/base/base"
+	"template-go/core/telemetry/logger"
+	"template-go/util/logtrace"
+)
 
 var _ error = (*AppErr)(nil)
 
@@ -26,4 +35,22 @@ func Err(msg string) *AppErr {
 
 func Wrap(err error) *AppErr {
 	return &AppErr{wrapped: err}
+}
+
+// HandleErr fills the response error and logs it at a level based on the error type.
+func HandleErr(l logger.Logger, trace *logtrace.LogTrace, out *dto.BaseOut, err error, msg string) {
+	out.Success = false
+	switch {
+	case errors.Is(err, context.Canceled):
+		out.ErrorCode, out.ErrorMessage = 499, "request canceled"
+		l.WarnErr(trace, err).Msg(msg)
+	case errors.Is(err, context.DeadlineExceeded):
+		out.ErrorCode, out.ErrorMessage = http.StatusGatewayTimeout, "request timed out"
+		l.WarnErr(trace, err).Msg(msg)
+	case errors.Is(err, sql.ErrNoRows):
+		out.ErrorCode, out.ErrorMessage = http.StatusNotFound, "not found"
+	default:
+		out.ErrorCode, out.ErrorMessage = http.StatusInternalServerError, "internal server error"
+		l.ErrorErr(trace, err).Msg(msg)
+	}
 }

@@ -58,25 +58,19 @@ func (i *UserServiceImpl) LoginUser(ctx context.Context, paramIn *LoginUserIn) *
 	// Generate token.
 	token, err := i.generateToken(usr.ID, usr.Email, usr.FullName, usr.Role)
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUser(): failed to create token")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "LoginUser(): failed to create token")
 		return resp
 	}
 
 	refreshToken, err := helpers.RandomToken()
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUser(): failed to create random token")
-		}
+		i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUser(): failed to create random token")
 		return resp
 	}
 
 	now, err := helpers.TimeNow()
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Register(): fail get current time")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Register(): fail get current time")
 		return resp
 	}
 	expire := now.Add(constants.RefreshTTL)
@@ -92,17 +86,13 @@ func (i *UserServiceImpl) LoginUser(ctx context.Context, paramIn *LoginUserIn) *
 		},
 	})
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUser(): failed to insert refresh token")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "LoginUser(): failed to insert refresh token")
 		return resp
 	}
 
 	err = userRepo.Commit(ctx)
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUser(): failed to commit")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "LoginUser(): failed to commit")
 		return resp
 	}
 
@@ -151,9 +141,7 @@ func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn)
 	// Validate role
 	isRoleExists, err := userRepo.CheckRoleExists(paramIn.UserRole)
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Register(): failed to check role exists")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Register(): failed to check role exists")
 		return resp
 	}
 
@@ -167,9 +155,7 @@ func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn)
 	// Check if user already exists based on its username. If yes, return error indicating that the username cannot be duplicated.
 	isUserExists, err := userRepo.CheckUserExistsByUsername(paramIn.Username)
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Register(): failed to check user by username")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Register(): failed to check user by username")
 		return resp
 	}
 
@@ -182,18 +168,14 @@ func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn)
 	// Encrypt the password.
 	hashedPassword, err := helpers.HashPassword(paramIn.Password)
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Register(): encrypt password failed")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Register(): encrypt password failed")
 		return resp
 	}
 
 	// Set user entity.
 	now, err := helpers.TimeNow()
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Register(): fail get current time")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Register(): fail get current time")
 		return resp
 	}
 
@@ -211,17 +193,13 @@ func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn)
 
 	_, err = userRepo.CreateUser(&usr)
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Register(): failed to create user")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Register(): failed to create user")
 		return resp
 	}
 
 	err = userRepo.Commit(ctx)
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Register(): commit failed")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Register(): commit failed")
 		return resp
 	}
 
@@ -241,9 +219,7 @@ func (i *UserServiceImpl) GetUser(ctx context.Context, paramIn *GetUserIn) *GetU
 			resp.ErrorCode = http.StatusNotFound
 			return resp
 		}
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("GetUser(): failed to FindUserByID")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "GetUser(): failed to FindUserByID")
 		return resp
 	}
 
@@ -265,9 +241,7 @@ func (i *UserServiceImpl) InsertFcmToken(ctx context.Context, paramIn *InsertFcm
 			resp.ErrorCode = http.StatusNotFound
 			return resp
 		}
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("CreateFcmToken(): failed to check userID exists")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "CreateFcmToken(): failed to check userID exists")
 		return resp
 	}
 
@@ -280,9 +254,7 @@ func (i *UserServiceImpl) InsertFcmToken(ctx context.Context, paramIn *InsertFcm
 	// Set user entity.
 	now, err := helpers.TimeNow()
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("InsertFcmToken(): fail get current time")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "InsertFcmToken(): fail get current time")
 		return resp
 	}
 
@@ -295,17 +267,13 @@ func (i *UserServiceImpl) InsertFcmToken(ctx context.Context, paramIn *InsertFcm
 		},
 	})
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("CreateFcmToken(): failed to create fcmToken")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "CreateFcmToken(): failed to create fcmToken")
 		return resp
 	}
 
 	err = userRepo.Commit(ctx)
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("CreateFcmToken(): commit failed")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "CreateFcmToken(): commit failed")
 		return resp
 	}
 
@@ -320,18 +288,14 @@ func (i *UserServiceImpl) DeleteFcmTokenBulk(ctx context.Context, paramIn *Delet
 
 	err := userRepo.DeleteFcmTokenBulk(paramIn.Tokens)
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("DeleteFcmTokenBulk(): failed to create fcmToken")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "DeleteFcmTokenBulk(): failed to create fcmToken")
 		return resp
 
 	}
 
 	err = userRepo.Commit(ctx)
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("DeleteFcmTokenBulk(): commit failed")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "DeleteFcmTokenBulk(): commit failed")
 		return resp
 
 	}
@@ -352,9 +316,7 @@ func (i *UserServiceImpl) GetUserFcmToken(ctx context.Context, paramIn *GetUserF
 			resp.ErrorMessage = err.Error()
 			return resp
 		}
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("GetUserFcmToken(): failed to check userID exists")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "GetUserFcmToken(): failed to check userID exists")
 		return resp
 
 	}
@@ -367,9 +329,7 @@ func (i *UserServiceImpl) GetUserFcmToken(ctx context.Context, paramIn *GetUserF
 
 	fcmTokens, err := userRepo.GetUserFcmToken(paramIn.UserID)
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("GetUserFcmToken(): failed to create fcmToken")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "GetUserFcmToken(): failed to create fcmToken")
 		return resp
 
 	}
@@ -394,17 +354,13 @@ func (i *UserServiceImpl) Refresh(ctx context.Context, paramIn *RefreshIn) *Refr
 			resp.ErrorCode = http.StatusNotFound
 			return resp
 		}
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to lock refresh token")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to lock refresh token")
 		return resp
 
 	}
 	now, err := helpers.TimeNow()
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to read refresh token")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to read refresh token")
 		return resp
 
 	}
@@ -419,16 +375,12 @@ func (i *UserServiceImpl) Refresh(ctx context.Context, paramIn *RefreshIn) *Refr
 		// Token is reused possibly stolen revoke everything that generated by this familyID.
 		err = repo.RevokeRefreshTokenByFamilyID(refreshToken.FamilyID)
 		if err != nil {
-			if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-				i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to revoke refresh token")
-			}
+			helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to revoke refresh token")
 			return resp
 
 		}
 		if err = repo.Commit(ctx); err != nil {
-			if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-				i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to commit token revocation")
-			}
+			helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to commit token revocation")
 			return resp
 
 		}
@@ -441,27 +393,21 @@ func (i *UserServiceImpl) Refresh(ctx context.Context, paramIn *RefreshIn) *Refr
 
 	err = repo.UseRefreshToken(int(refreshToken.ID))
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to use refresh token")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to use refresh token")
 		return resp
 
 	}
 
 	usr, err := repo.FindUserByID(refreshToken.UserID)
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to use get userid")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to use get userid")
 		return resp
 
 	}
 
 	token, err := i.generateToken(usr.ID, usr.Email, usr.FullName, usr.Role)
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to create token")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to create token")
 		return resp
 
 	}
@@ -469,9 +415,7 @@ func (i *UserServiceImpl) Refresh(ctx context.Context, paramIn *RefreshIn) *Refr
 	expire := now.Add(constants.RefreshTTL)
 	newRefreshToken, err := helpers.RandomToken()
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to generate random token")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to generate random token")
 		return resp
 
 	}
@@ -487,18 +431,14 @@ func (i *UserServiceImpl) Refresh(ctx context.Context, paramIn *RefreshIn) *Refr
 		},
 	})
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to insert refresh token")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to insert refresh token")
 		return resp
 
 	}
 
 	err = repo.Commit(ctx)
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to commit")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to commit")
 		return resp
 
 	}
