@@ -90,10 +90,10 @@ func (*PsqlDatabase) MigrateModels(log customLog.Logger, DB *gorm.DB) error {
 }
 
 // SeedModels runs the seeder. Call this explicitly via the seed command.
-func (*PsqlDatabase) SeedModels(log customLog.Logger, DB *gorm.DB) error {
+func (*PsqlDatabase) SeedModels(log customLog.Logger, DB *gorm.DB, cfg *config.Config) error {
 	trace := &logtrace.LogTrace{TraceId: uuid.New().String()}
 
-	if err := initSeeder(DB); err != nil {
+	if err := initSeeder(DB, cfg.SeedAdminPassword, log); err != nil {
 		log.ErrorErr(trace, err).Msg("init Seeder failed")
 		return err
 	}

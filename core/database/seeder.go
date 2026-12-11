@@ -3,13 +3,25 @@ package database
 import (
 	"fmt"
 	"template-go/base/helpers"
+	"template-go/core/telemetry/logger"
 	"template-go/data/model"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
-func initSeeder(DB *gorm.DB) (err error) {
+func initSeeder(DB *gorm.DB, password string, log logger.Logger) (err error) {
+	if password == "" {
+		password = "toor"
+	}
+	for _, char := range password {
+		if char > 127 {
+			return fmt.Errorf("seed administrator password must contain only ASCII characters, as required by admin login")
+		}
+	}
+	if password == "toor" {
+		log.WarnNoTrace().Msg("Seed administrator password is the insecure default; set SEED_ADMIN_PASSWORD to a strong secret before production. Existing accounts are not updated by seeding.")
+	}
 
 	return DB.Transaction(func(tx *gorm.DB) error {
 		// 1. Privileges
@@ -53,7 +65,6 @@ func initSeeder(DB *gorm.DB) (err error) {
 		}
 
 		// 4. Super user
-		password := "toor"
 		hashed, err := helpers.HashPassword(password)
 		if err != nil {
 			return fmt.Errorf("hash password: %w", err)
