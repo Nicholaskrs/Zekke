@@ -92,7 +92,7 @@ func runCommands(args []string, cfg config.Config, logger logger.Logger) {
 				logger.ErrorErr(trace, err).Msg("migration failed")
 			}
 		case "seed":
-			if err := engine.SeedModels(logger, db); err != nil {
+			if err := engine.SeedModels(logger, db, &cfg); err != nil {
 				logger.ErrorErr(trace, err).Msg("seeding failed")
 			}
 		default:

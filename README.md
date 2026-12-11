@@ -109,7 +109,9 @@ go run main.go migrate
 go run main.go seed
 ```
 
-The commands can also be run together as `go run main.go migrate seed`. Migrations use GORM `AutoMigrate`; there are no versioned SQL migration files. Seeding runs in a transaction and creates initial roles, privileges, and a built-in administrator account. Do not use the seeded account outside local development without changing its credentials.
+The commands can also be run together as `go run main.go migrate seed`. Migrations use GORM `AutoMigrate`; there are no versioned SQL migration files. Seeding runs in a transaction and creates initial roles, privileges, and a built-in `superuser` administrator. Set `SEED_ADMIN_PASSWORD` in `config.env` or the environment before seeding. If unset or empty, it defaults to `toor` and logs a warning: **this default is insecure and must not be used in production**. Use a strong, unique ASCII secret for production (admin login currently accepts only ASCII passwords). The environment variable takes precedence over `config.env`, including when empty.
+
+Seeding does not change an existing `superuser` password. If the account already uses the default, change its password through the admin API; setting `SEED_ADMIN_PASSWORD` and reseeding will not replace it.
 
 ## Configuration
 
@@ -140,6 +142,7 @@ OTEL_METRICS_ENABLED=false
 | `DB_MAX_OPEN_CONNS`, `DB_MAX_IDLE_CONNS` | SQL connection-pool limits. |
 | `JWT_SECRET`, `JWT_ISSUER` | JWT signing and issuer configuration. |
 | `API_KEY` | Expected value of the `X-API-Key` header on internal routes and the metrics endpoint. |
+| `SEED_ADMIN_PASSWORD` | Initial `superuser` password when seeding; unset or empty uses the insecure `toor` development default. Does not update an existing account. |
 | `SERVER_PORT` | Gin server listen address, for example `:9000`. |
 | `LOG_TYPE` | Set to `1` to enable GORM SQL query logging; otherwise SQL query logging is not enabled. |
 | `OTEL_TRACE_ENDPOINT` | OTLP gRPC collector endpoint. An empty value disables trace export. |

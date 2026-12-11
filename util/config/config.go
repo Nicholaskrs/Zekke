@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/spf13/viper"
 )
@@ -23,6 +24,7 @@ type Config struct {
 	JwtSecret                   string `mapstructure:"JWT_SECRET"`
 	JwtIssuer                   string `mapstructure:"JWT_ISSUER"`
 	ApiKey                      string `mapstructure:"API_KEY"`
+	SeedAdminPassword           string `mapstructure:"SEED_ADMIN_PASSWORD"`
 	HostDomain                  string `mapstructure:"HOST_DOMAIN"`
 	ServerPort                  string `mapstructure:"SERVER_PORT"`
 	LogType                     string `mapstructure:"LOG_TYPE"`
@@ -52,5 +54,8 @@ func LoadConfig(path string) (config Config, err error) {
 	}
 
 	err = v.Unmarshal(&config)
+	if password, ok := os.LookupEnv("SEED_ADMIN_PASSWORD"); ok {
+		config.SeedAdminPassword = password
+	}
 	return config, err
 }
