@@ -152,7 +152,7 @@ For local development, the example file contains sample database, server, and te
 
 ## API overview
 
-Routes are registered in `server/router/routes.go` and the domain routers under `modules/`.
+Routes are registered by access boundary in `server/router/public.go`, `admin.go`, and `internal.go`, with domain routes under `modules/`. `server/router/routes.go` wires the groups together.
 
 | Route group | Examples | Access |
 | --- | --- | --- |
@@ -163,7 +163,15 @@ Routes are registered in `server/router/routes.go` and the domain routers under 
 
 The `/api/v1` examples above are paths relative to the application root. The full health-check URL with the sample server port is `http://localhost:9000/api/v1/health`.
 
+All groups share the same listener. The internal prefix and API key do not make routes network-private; restrict internal and metrics endpoints using network or proxy policy before deployment.
+
 ## Testing
+
+Run the route access tests without a database:
+
+```sh
+go test ./server/router
+```
 
 The service tests in `test/service` exercise service behavior using PostgreSQL. Their `TestMain` starts one PostgreSQL 16 Testcontainer for the package run; each test creates and migrates an isolated database. Docker must be running, and the PostgreSQL image must be available to the Docker daemon. These are database-backed integration/service tests, not a pure unit-only suite.
 
