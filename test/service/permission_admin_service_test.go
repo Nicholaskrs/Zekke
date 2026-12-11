@@ -119,7 +119,7 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 		},
 		{
 			name:      "rejects, Context cancelled",
-			input:     input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", TargetUserID: 3, NewPrivilegeGroup: "OldGroup"},
+			input:     input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", TargetUserID: 1, NewPrivilegeGroup: "NewGroup"},
 			expected:  expected{errorCode: 499, errorMessage: "request canceled"},
 			cancelCtx: true,
 		},
@@ -145,7 +145,7 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 			})
 			assertEqual(t, "ChangeAdminPrivilegeRole() success", tt.expected.success, got.Success)
 			assertEqual(t, "ChangeAdminPrivilegeRole() error code", tt.expected.errorCode, got.ErrorCode)
-			assertEqual(t, "ChangeAdminPrivilegeRole() error code", tt.expected.errorMessage, got.ErrorMessage)
+			assertEqual(t, "ChangeAdminPrivilegeRole() error message", tt.expected.errorMessage, got.ErrorMessage)
 
 			latestUserPrivilegeGroups := f.Query.GetAllUserPrivilegeGroup()
 			if tt.expected.success {
@@ -158,8 +158,8 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 			for userId, privilegeGroup := range latestUserPrivilegeGroups {
 				assertEqual(t, "ChangeAdminPrivilegeRole() Privilege group expected", initUserPrivilegeGroups[userId], privilegeGroup)
 			}
-			return
 
+			return
 		})
 	}
 }
