@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
+	"template-go/base/helpers"
 	"template-go/core"
 	"template-go/core/database"
 	"template-go/core/telemetry/logger"
@@ -11,12 +13,10 @@ import (
 	"template-go/core/telemetry/trace"
 	routes "template-go/server/router"
 	"template-go/util/config"
-	"template-go/util/logtrace"
 	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 )
 
@@ -31,7 +31,10 @@ func main() {
 
 	// Handle CLI subcommands: go run main.go  migrate | seed | migrate seed
 	if args := os.Args[1:]; len(args) > 0 {
-		runCommands(args, loadConfig, logger)
+		if err := runCommands(args, loadConfig, logger, database.NewEngine(&loadConfig)); err != nil {
+			logger.ErrorNoTrace().Msg(err.Error())
+			os.Exit(1)
+		}
 		return
 	}
 
@@ -77,27 +80,22 @@ func main() {
 
 // runCommands handles one-off DB operations (migrate/seed) without booting
 // the full server, tracing, or metrics stack.
-func runCommands(args []string, cfg config.Config, logger logger.Logger) {
-	engine := database.NewEngine(&cfg)
+func runCommands(args []string, cfg config.Config, logger logger.Logger, engine database.Database) error {
 	db := engine.SetupModels(logger, &cfg)
-
-	trace := &logtrace.LogTrace{
-		TraceId: uuid.New().String(),
-	}
 
 	for _, cmd := range args {
 		switch cmd {
 		case "migrate":
 			if err := engine.MigrateModels(logger, db); err != nil {
-				logger.ErrorErr(trace, err).Msg("migration failed")
+				return helpers.Wrap(err)
 			}
 		case "seed":
 			if err := engine.SeedModels(logger, db, &cfg); err != nil {
-				logger.ErrorErr(trace, err).Msg("seeding failed")
+				return helpers.Wrap(err)
 			}
 		default:
-			logger.Error(trace).Msg("unknown command")
-			os.Exit(1)
+			return helpers.Err(fmt.Sprintf("unknown command: %s", cmd))
 		}
 	}
+	return nil
 }

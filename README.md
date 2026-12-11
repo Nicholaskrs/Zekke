@@ -111,6 +111,8 @@ go run main.go seed
 
 The commands can also be run together as `go run main.go migrate seed`. Migrations use GORM `AutoMigrate`; there are no versioned SQL migration files. Seeding runs in a transaction and creates initial roles, privileges, and a built-in `superuser` administrator. Set `SEED_ADMIN_PASSWORD` in `config.env` or the environment before seeding. If unset or empty, it defaults to `toor` and logs a warning: **this default is insecure and must not be used in production**. Use a strong, unique ASCII secret for production (admin login currently accepts only ASCII passwords). The environment variable takes precedence over `config.env`, including when empty.
 
+If a migration or seed command fails, execution stops and the process exits with a nonzero status.
+
 Seeding does not change an existing `superuser` password. If the account already uses the default, change its password through the admin API; setting `SEED_ADMIN_PASSWORD` and reseeding will not replace it.
 
 ## Configuration
