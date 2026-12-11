@@ -73,9 +73,14 @@ func (*MysqlDatabase) MigrateModels(log customLog.Logger, DB *gorm.DB) error {
 	trace := &logtrace.LogTrace{TraceId: uuid.New().String()}
 
 	err := DB.AutoMigrate(
-		// @Notes: Add model in here
 		&model.FcmToken{},
 		&model.User{},
+		&model.Role{},
+		&model.RefreshToken{},
+		&model.PrivilegeGroup{},
+		&model.UserPrivilegeGroup{},
+		&model.Privilege{},
+		&model.PrivilegeGroupPrivilege{},
 	)
 	if err != nil {
 		log.ErrorErr(trace, err).Msg("Migration Failed")
