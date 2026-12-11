@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"template-go/base/helpers"
 	"template-go/core"
 	"template-go/core/database"
 	"template-go/core/telemetry/logger"
@@ -86,14 +87,14 @@ func runCommands(args []string, cfg config.Config, logger logger.Logger, engine 
 		switch cmd {
 		case "migrate":
 			if err := engine.MigrateModels(logger, db); err != nil {
-				return fmt.Errorf("migration failed: %w", err)
+				return helpers.Wrap(err)
 			}
 		case "seed":
 			if err := engine.SeedModels(logger, db, &cfg); err != nil {
-				return fmt.Errorf("seeding failed: %w", err)
+				return helpers.Wrap(err)
 			}
 		default:
-			return fmt.Errorf("unknown command: %s", cmd)
+			return helpers.Err(fmt.Sprintf("unknown command: %s", cmd))
 		}
 	}
 	return nil
