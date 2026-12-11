@@ -37,6 +37,21 @@ func (q *PermissionQuery) CountPrivilegeGroups() int64 {
 	return count
 }
 
+func (q *PermissionQuery) GetAllPrivilegeGroup() map[string]string {
+	q.t.Helper()
+
+	var groups []*model.PrivilegeGroup
+	if err := q.db.Find(&groups).Error; err != nil {
+		q.t.Fatal(err)
+		return nil
+	}
+	result := make(map[string]string, len(groups))
+	for _, g := range groups {
+		result[g.Code] = g.Description
+	}
+	return result
+}
+
 func (q *PermissionQuery) CountPrivilegeGroupsByCode(code string) int64 {
 	q.t.Helper()
 	var count int64
@@ -90,6 +105,23 @@ func (q *PermissionQuery) FindPrivilegeGroupPrivileges(group string) []model.Pri
 		return nil
 	}
 	return privileges
+}
+
+// GetAllPrivilegeGroupPrivilege returns every "group|privilege" row, ordered so
+// results compare cleanly even when the same pair is assigned more than once.
+func (q *PermissionQuery) GetAllPrivilegeGroupPrivilege() []string {
+	q.t.Helper()
+
+	var rows []model.PrivilegeGroupPrivilege
+	if err := q.db.Order("privilege_group_code, privilege, id").Find(&rows).Error; err != nil {
+		q.t.Fatal(err)
+		return nil
+	}
+	result := make([]string, 0, len(rows))
+	for _, r := range rows {
+		result = append(result, r.PrivilegeGroupCode+"|"+r.Privilege)
+	}
+	return result
 }
 
 func (q *PermissionQuery) CountPrivilegeGroupPrivileges() int64 {

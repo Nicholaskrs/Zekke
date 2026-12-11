@@ -207,8 +207,8 @@ func (i *PermissionAdminServiceImpl) AssignPrivilegeToGroup(ctx context.Context,
 		return resp
 	}
 	if allowed == false {
-		resp.ErrorMessage = "Unauthorized"
-		resp.ErrorCode = http.StatusUnauthorized
+		resp.ErrorMessage = "Admin has no permission"
+		resp.ErrorCode = http.StatusForbidden
 		return resp
 	}
 
