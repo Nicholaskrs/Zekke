@@ -24,8 +24,9 @@ func (u *PermissionStorage) NewPermissionRepositoryRead(ctx context.Context) *Pe
 // NewPermissionRepositoryWrite creates a new PermissionRepository with a new database transaction.
 // The transaction is always started when this method is called.
 func (u *PermissionStorage) NewPermissionRepositoryWrite(ctx context.Context) *PermissionRepositoryWrite {
+	tx := u.db.WithContext(ctx).Begin()
 	return &PermissionRepositoryWrite{
-		PermissionRepositoryRead: u.NewPermissionRepositoryRead(ctx),
-		transaction:              u.db.WithContext(ctx).Begin(),
+		PermissionRepositoryRead: &PermissionRepositoryRead{transaction: tx},
+		transaction:              tx,
 	}
 }

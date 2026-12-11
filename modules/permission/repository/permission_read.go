@@ -22,15 +22,15 @@ func (r *PermissionRepositoryRead) GetPrivilegeGroupPrivileges() (
 		Rows()
 
 	if err != nil {
-		return nil, err
+		return nil, helpers.Wrap(err)
 	}
 
 	privilegesByRole := make(map[string]map[string]bool)
 
 	for rows.Next() {
 		var privilegeGroupCode, privilegeCode string
-		if err := rows.Scan(&privilegeGroupCode, &privilegeCode); err != nil {
-			return nil, err
+		if err = rows.Scan(&privilegeGroupCode, &privilegeCode); err != nil {
+			return nil, helpers.Wrap(err)
 		}
 		if privilegesByRole[privilegeGroupCode] == nil {
 			privilegesByRole[privilegeGroupCode] = make(map[string]bool)

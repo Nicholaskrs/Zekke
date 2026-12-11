@@ -24,8 +24,10 @@ func (u *UserStorage) NewUserRepositoryRead(ctx context.Context) *UserRepository
 // NewUserRepositoryWrite creates a new UserRepository with a new database transaction.
 // The transaction is always started when this method is called.
 func (u *UserStorage) NewUserRepositoryWrite(ctx context.Context) *UserRepositoryWrite {
+	tx := u.db.WithContext(ctx).Begin()
+
 	return &UserRepositoryWrite{
-		UserRepositoryRead: u.NewUserRepositoryRead(ctx),
-		transaction:        u.db.WithContext(ctx).Begin(),
+		UserRepositoryRead: &UserRepositoryRead{transaction: tx},
+		transaction:        tx,
 	}
 }

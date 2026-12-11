@@ -1,9 +1,30 @@
 package dto
 
+import (
+	"context"
+	"errors"
+	"net/http"
+)
+
 type BaseOut struct {
 	Success      bool
 	ErrorMessage string
 	ErrorCode    int
+}
+
+func (b *BaseOut) SetErr(err error) (shouldLog bool) {
+	b.Success = false
+	switch {
+	case errors.Is(err, context.Canceled):
+		b.ErrorCode, b.ErrorMessage = 499, "request canceled"
+		return false
+	case errors.Is(err, context.DeadlineExceeded):
+		b.ErrorCode, b.ErrorMessage = http.StatusGatewayTimeout, "request timed out"
+		return true
+	default:
+		b.ErrorCode, b.ErrorMessage = http.StatusInternalServerError, "internal server error"
+		return true
+	}
 }
 
 type PaginateIn struct {
