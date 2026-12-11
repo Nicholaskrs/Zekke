@@ -60,6 +60,22 @@ func isNil(v any) bool {
 	return false
 }
 
+// assertEventually polls got() until it equals want or timeout elapses, then
+// asserts equality. Used for state that settles asynchronously, like the
+// permission cache clearing after AssignPrivilegeToGroup.
+func assertEventually[T any](t *testing.T, name string, want T, got func() T, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for {
+		g := got()
+		if reflect.DeepEqual(want, g) || time.Now().After(deadline) {
+			assertEqual(t, name, want, g)
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func assertTimeAfter(t *testing.T, name string, want, got time.Time) {
 	t.Helper()
 	if !got.After(want) {
