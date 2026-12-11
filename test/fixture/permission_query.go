@@ -57,6 +57,21 @@ func (q *PermissionQuery) FindUserPrivilegeGroup(userID uint) *model.UserPrivile
 	return &userGroup
 }
 
+func (q *PermissionQuery) GetAllUserPrivilegeGroup() map[uint]*model.UserPrivilegeGroup {
+	q.t.Helper()
+
+	var userGroups []*model.UserPrivilegeGroup
+	if err := q.db.Find(&userGroups).Error; err != nil {
+		q.t.Fatal(err)
+		return nil
+	}
+	result := make(map[uint]*model.UserPrivilegeGroup, len(userGroups))
+	for _, g := range userGroups {
+		result[g.UserID] = g
+	}
+	return result
+}
+
 func (q *PermissionQuery) CountUserPrivilegeGroupsByUserID(userID uint) int64 {
 	q.t.Helper()
 	var count int64

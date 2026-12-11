@@ -1299,13 +1299,13 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 		{
 			name:         "rejects an unknown admin",
 			input:        input{UserId: 999999, OldPassword: "oldPass", NewPassword: "newPass"},
-			expected:     expected{errorCode: http.StatusUnauthorized},
+			expected:     expected{errorCode: http.StatusNotFound},
 			privilegeOut: defaultPrivilegeOut(),
 		},
 		{
 			name:         "rejects a soft deleted admin",
 			input:        input{UserId: int(users[3].ID), OldPassword: "oldPass", NewPassword: "newPass"},
-			expected:     expected{errorCode: http.StatusUnauthorized, validUserId: true},
+			expected:     expected{errorCode: http.StatusNotFound, validUserId: true},
 			privilegeOut: defaultPrivilegeOut(),
 		},
 		{

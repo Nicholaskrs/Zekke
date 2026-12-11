@@ -2,7 +2,6 @@ package svc
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"sync"
 	dto "template-go/base/base"
@@ -60,9 +59,9 @@ func (i *PermissionAdminServiceImpl) ChangeAdminPrivilegeRole(ctx context.Contex
 
 	isAllowed, err := i.hasPrivilege(repo.PermissionRepositoryRead, paramIn.AdminPrivilegeGroup, permissionConst.PVChangeAdminPrivilegeRole)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPrivilegeRole(): fail to get check permission")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPrivilegeRole(): fail to get check permission")
+		}
 		return resp
 	}
 
@@ -74,14 +73,14 @@ func (i *PermissionAdminServiceImpl) ChangeAdminPrivilegeRole(ctx context.Contex
 
 	exists, err := repo.CheckPrivilegeGroupExists(paramIn.NewPrivilegeGroup)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPrivilegeRole(): fail to check if privilege group exists")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPrivilegeRole(): fail to check if privilege group exists")
+		}
 		return resp
 	}
 
 	if !exists {
-		resp.ErrorMessage = "PrivilegeGroup doesn't exists"
+		resp.ErrorMessage = "PrivilegeGroup doesn't exist"
 		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
@@ -91,17 +90,17 @@ func (i *PermissionAdminServiceImpl) ChangeAdminPrivilegeRole(ctx context.Contex
 		PrivilegeGroupCode: paramIn.NewPrivilegeGroup,
 	})
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPrivilegeRole(): fail to upsert user privilege group")
-		resp.ErrorCode = http.StatusInternalServerError
-		resp.ErrorMessage = err.Error()
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPrivilegeRole(): fail to upsert user privilege group")
+		}
 		return resp
 	}
 
 	err = repo.Commit(ctx)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPrivilegeRole(): fail to commit user privilege group")
-		resp.ErrorCode = http.StatusInternalServerError
-		resp.ErrorMessage = err.Error()
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPrivilegeRole(): fail to commit user privilege group")
+		}
 		return resp
 	}
 
@@ -135,9 +134,9 @@ func (i *PermissionAdminServiceImpl) InsertNewPrivilegeGroup(ctx context.Context
 
 	isAllowed, err := i.hasPrivilege(repo.PermissionRepositoryRead, paramIn.AdminPrivilegeGroup, permissionConst.PVInsertPrivilegeGroup)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("InsertNewPrivilegeGroup(): fail to get check permission")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("InsertNewPrivilegeGroup(): fail to get check permission")
+		}
 		return resp
 	}
 
@@ -152,17 +151,17 @@ func (i *PermissionAdminServiceImpl) InsertNewPrivilegeGroup(ctx context.Context
 		Description: paramIn.Description,
 	})
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("InsertNewPrivilegeGroup(): fail to insert privilege group")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("InsertNewPrivilegeGroup(): fail to insert privilege group")
+		}
 		return resp
 	}
 
 	err = repo.Commit(ctx)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("InsertNewPrivilegeGroup(): fail to commit")
-		resp.ErrorCode = http.StatusInternalServerError
-		resp.ErrorMessage = err.Error()
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("InsertNewPrivilegeGroup(): fail to commit")
+		}
 		return resp
 	}
 	resp.Success = true
@@ -202,9 +201,9 @@ func (i *PermissionAdminServiceImpl) AssignPrivilegeToGroup(ctx context.Context,
 
 	allowed, err := i.hasPrivilege(repo.PermissionRepositoryRead, paramIn.AdminPrivilegeGroup, permissionConst.PVAssignPrivilegeToGroup)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("AssignPrivilegeToGroup(): fail to get check permission")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("AssignPrivilegeToGroup(): fail to get check permission")
+		}
 		return resp
 	}
 	if allowed == false {
@@ -215,14 +214,14 @@ func (i *PermissionAdminServiceImpl) AssignPrivilegeToGroup(ctx context.Context,
 
 	exists, err := repo.CheckPrivilegeGroupExists(paramIn.TargetPrivilegeGroup)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("AssignPrivilegeToGroup(): fail to check if privilege group exists")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("AssignPrivilegeToGroup(): fail to check if privilege group exist")
+		}
 		return resp
 	}
 
 	if !exists {
-		resp.ErrorMessage = "PrivilegeGroup doesn't exists"
+		resp.ErrorMessage = "PrivilegeGroup doesn't exist"
 		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
@@ -232,17 +231,17 @@ func (i *PermissionAdminServiceImpl) AssignPrivilegeToGroup(ctx context.Context,
 		Privilege:          paramIn.PrivilegeCode,
 	})
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("AssignPrivilegeToGroup(): fail to assign privilege group")
-		resp.ErrorCode = http.StatusInternalServerError
-		resp.ErrorMessage = err.Error()
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("AssignPrivilegeToGroup(): fail to assign privilege group")
+		}
 		return resp
 	}
 
 	err = repo.Commit(ctx)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("AssignPrivilegeToGroup(): fail to commit")
-		resp.ErrorCode = http.StatusInternalServerError
-		resp.ErrorMessage = err.Error()
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("AssignPrivilegeToGroup(): fail to commit")
+		}
 		return resp
 	}
 
@@ -275,9 +274,9 @@ func (i *PermissionAdminServiceImpl) HasPrivilege(ctx context.Context, paramIn *
 
 	isAllowed, err := i.hasPrivilege(permissionReadRepo, paramIn.PrivilegeGroup, paramIn.Privilege)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("HasPrivilege(): fail to get permission map")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("HasPrivilege(): fail to get permission map")
+		}
 		return resp
 	}
 	resp.IsAllowed = isAllowed
@@ -299,9 +298,9 @@ func (i *PermissionAdminServiceImpl) GetAdminGroupPrivilege(ctx context.Context,
 
 	userPrivilegeGroup, err := permissionRepo.GetUserPrivilegeGroup(paramIn.UserAdminId)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("GetAdminGroupPrivilege(): failed to get admin group privileges")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("GetAdminGroupPrivilege(): failed to get admin group privileges")
+		}
 		return resp
 	}
 
@@ -323,14 +322,13 @@ func (i *PermissionAdminServiceImpl) CheckAdminGroupPrivilegeExists(ctx context.
 
 	isAllowed, err := i.hasPrivilege(permissionRepo, paramIn.AdminPrivilegeGroup, permissionConst.PVCheckAdminGroupPrivilegeExists)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("CheckAdminGroupPrivilegeExists(): fail to get check permission")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("CheckAdminGroupPrivilegeExists(): fail to get check permission")
+		}
 		return resp
 	}
 
 	if isAllowed == false {
-		fmt.Printf("%v \n", paramIn.AdminPrivilegeGroup)
 		resp.ErrorMessage = "User has no permission"
 		resp.ErrorCode = http.StatusForbidden
 		return resp
@@ -338,9 +336,9 @@ func (i *PermissionAdminServiceImpl) CheckAdminGroupPrivilegeExists(ctx context.
 
 	isExists, err := permissionRepo.CheckPrivilegeGroupExists(paramIn.AdminPrivilegeGroup)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("CheckAdminGroupPrivilegeExists(): failed to get check group privileges")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("CheckAdminGroupPrivilegeExists(): failed to get check group privileges")
+		}
 		return resp
 	}
 
@@ -380,9 +378,9 @@ func (i *PermissionAdminServiceImpl) FilterPrivilegeGroup(ctx context.Context, p
 
 	isAllowed, err := i.hasPrivilege(permissionRepo, paramIn.AdminPrivilegeGroup, permissionConst.PVFilterPrivilegeGroup)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("FilterPrivilegeGroup(): fail to get check permission")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("FilterPrivilegeGroup(): fail to get check permission")
+		}
 		return resp
 	}
 
@@ -401,17 +399,17 @@ func (i *PermissionAdminServiceImpl) FilterPrivilegeGroup(ctx context.Context, p
 
 	privilegeGroups, err := permissionRepo.FilterPrivilegeGroup(filter)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("FilterPrivilegeGroup(): failed to filter group")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("FilterPrivilegeGroup(): failed to filter group")
+		}
 		return resp
 	}
 
 	count, err := permissionRepo.FilterPrivilegeGroupCount(filter)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("FilterPrivilegeGroup(): failed to count group filter")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("FilterPrivilegeGroup(): failed to count group filter")
+		}
 		return resp
 	}
 
@@ -438,7 +436,6 @@ func (i *PermissionAdminServiceImpl) hasPrivilege(repo *permission.PermissionRep
 	if err != nil {
 		return false, err
 	}
-
 	// Only one concurrent initializer publishes the cache.
 	i.mu.Lock()
 	defer i.mu.Unlock()
@@ -448,8 +445,8 @@ func (i *PermissionAdminServiceImpl) hasPrivilege(repo *permission.PermissionRep
 	return i.cache[group][privilege], nil
 }
 
-// hasPrivilege reports whether the privilege is granted to the group.
-// It reads from the cache and loads it with the given repo on a cache miss.
+// clearPrivilegeCache invalidates the privilege cache by setting it to nil.
+// The next call to hasPrivilege will reload the data from the database and repopulate the cache.
 func (i *PermissionAdminServiceImpl) clearPrivilegeCache() {
 	i.mu.Lock()
 	defer i.mu.Unlock()
@@ -496,9 +493,9 @@ func (i *PermissionAdminServiceImpl) FilterPrivilegeGroupPrivileges(
 
 	isAllowed, err := i.hasPrivilege(permissionRepo, paramIn.AdminPrivilegeGroup, permissionConst.PVFilterPrivilege)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("FilterPrivilege(): fail to get check permission")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("FilterPrivilege(): fail to get check permission")
+		}
 		return resp
 	}
 
@@ -518,17 +515,17 @@ func (i *PermissionAdminServiceImpl) FilterPrivilegeGroupPrivileges(
 
 	privilegeGroups, err := permissionRepo.FilterPrivilegeGroupPrivilege(filter)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("FilterPrivilege(): failed to filter privilege")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("FilterPrivilege(): failed to filter privilege")
+		}
 		return resp
 	}
 
 	count, err := permissionRepo.FilterPrivilegeGroupPrivilegeCount(filter)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("FilterPrivilege(): failed to count filter")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("FilterPrivilege(): failed to count filter")
+		}
 		return resp
 	}
 

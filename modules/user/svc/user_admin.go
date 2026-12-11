@@ -76,25 +76,25 @@ func (i *UserAdminServiceImpl) LoginUserAdmin(ctx context.Context, paramIn *Logi
 	// Generate token.
 	token, err := i.generateToken(user.ID, user.Email, user.FullName, getAdminGroupPrivilegeResp.AdminPrivilegeGroup)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUserAdmin(): failed to create token")
-		resp.ErrorMessage = "generate token failed"
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUserAdmin(): failed to create token")
+		}
 		return resp
 	}
 
 	refreshToken, err := helpers.RandomToken()
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUser(): failed to create random token")
-		resp.ErrorMessage = "generate refresh token failed"
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUser(): failed to create random token")
+		}
 		return resp
 	}
 
 	now, err := helpers.TimeNow()
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUser(): fail get current time")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUser(): fail get current time")
+		}
 		return resp
 	}
 	expire := now.Add(constants.RefreshTTL)
@@ -110,17 +110,17 @@ func (i *UserAdminServiceImpl) LoginUserAdmin(ctx context.Context, paramIn *Logi
 		},
 	})
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUser(): failed to insert refresh token")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUser(): failed to insert refresh token")
+		}
 		return resp
 	}
 
 	err = repo.Commit(ctx)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUser(): failed to commit")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUser(): failed to commit")
+		}
 		return resp
 	}
 
@@ -193,17 +193,17 @@ func (i *UserAdminServiceImpl) FilterUser(ctx context.Context, paramIn *AdminFil
 
 	users, err := repo.FilterUser(filterUser)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("FilterUser(): failed to filter user")
-		resp.ErrorMessage = "failed to filter user"
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("FilterUser(): failed to filter user")
+		}
 		return resp
 	}
 
 	totalRows, err := repo.FilterUserCount(filterUser)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("FilterUser(): failed to filter user count")
-		resp.ErrorMessage = "failed to filter user count"
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("FilterUser(): failed to filter user count")
+		}
 		return resp
 	}
 
@@ -258,16 +258,16 @@ func (i *UserAdminServiceImpl) DeleteUser(ctx context.Context, paramIn *AdminDel
 			resp.ErrorCode = http.StatusNotFound
 			return resp
 		}
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("DeleteUser(): failed to delete user")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("DeleteUser(): failed to delete user")
+		}
 		return resp
 	}
 
 	if err := repo.Commit(ctx); err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("DeleteUser(): failed to commit")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("DeleteUser(): failed to commit")
+		}
 		return resp
 	}
 
@@ -290,16 +290,16 @@ func (i *UserAdminServiceImpl) Refresh(ctx context.Context, paramIn *AdminRefres
 			resp.ErrorCode = http.StatusNotFound
 			return resp
 		}
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to lock refresh token")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to lock refresh token")
+		}
 		return resp
 	}
 	now, err := helpers.TimeNow()
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to read refresh token")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to read refresh token")
+		}
 		return resp
 	}
 
@@ -313,15 +313,15 @@ func (i *UserAdminServiceImpl) Refresh(ctx context.Context, paramIn *AdminRefres
 		// Token is reused possibly stolen revoke everything that generated by this familyID.
 		err = repo.RevokeRefreshTokenByFamilyID(refreshToken.FamilyID)
 		if err != nil {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to revoke refresh token")
-			resp.ErrorMessage = err.Error()
-			resp.ErrorCode = http.StatusInternalServerError
+			if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+				i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to revoke refresh token")
+			}
 			return resp
 		}
 		if err = repo.Commit(ctx); err != nil {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to commit token revocation")
-			resp.ErrorMessage = err.Error()
-			resp.ErrorCode = http.StatusInternalServerError
+			if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+				i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to commit token revocation")
+			}
 			return resp
 		}
 
@@ -333,42 +333,42 @@ func (i *UserAdminServiceImpl) Refresh(ctx context.Context, paramIn *AdminRefres
 
 	err = repo.UseRefreshToken(int(refreshToken.ID))
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to use refresh token")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to use refresh token")
+		}
 		return resp
 	}
 
 	user, err := repo.FindUserByID(refreshToken.UserID)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to use get userid")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to use get userid")
+		}
 		return resp
 	}
 
 	privilegeGroup, err := repo.GetAdminUserPrivilegeGroup(user.ID)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to use get privilege group")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to use get privilege group")
+		}
 		return resp
 	}
 
 	token, err := i.generateToken(user.ID, user.Email, user.FullName, privilegeGroup)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to create token")
-		resp.ErrorMessage = "generate token failed"
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to create token")
+		}
 		return resp
 	}
 
 	expire := now.Add(constants.RefreshTTL)
 	newRefreshToken, err := helpers.RandomToken()
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to generate random token")
-		resp.ErrorMessage = "generate refresh token failed"
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to generate random token")
+		}
 		return resp
 	}
 
@@ -383,17 +383,17 @@ func (i *UserAdminServiceImpl) Refresh(ctx context.Context, paramIn *AdminRefres
 		},
 	})
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to insert refresh token")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to insert refresh token")
+		}
 		return resp
 	}
 
 	err = repo.Commit(ctx)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to commit")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Refresh(): failed to commit")
+		}
 		return resp
 	}
 
@@ -430,9 +430,15 @@ func (i *UserAdminServiceImpl) ChangeAdminPassword(ctx context.Context, paramIn 
 
 	user, err := repo.FindUserByID(uint(paramIn.UserAdminId))
 	if err != nil {
-		i.Logger.WarnErr(paramIn.Trace, err).Msg("ChangeAdminPassword(): invalid userid")
-		resp.ErrorMessage = "invalid username or password"
-		resp.ErrorCode = http.StatusUnauthorized
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			resp.ErrorMessage = "User not found"
+			resp.ErrorCode = http.StatusNotFound
+			return resp
+		}
+
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPassword(): find user id fail")
+		}
 		return resp
 	}
 
@@ -446,17 +452,17 @@ func (i *UserAdminServiceImpl) ChangeAdminPassword(ctx context.Context, paramIn 
 
 	user.Password, err = helpers.HashPassword(paramIn.NewPassword)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPassword(): hash password failed")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPassword(): hash password failed")
+		}
 		return resp
 	}
 
 	err = repo.UpdateUser(user)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPassword(): update user failed")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPassword(): update user failed")
+		}
 		return resp
 	}
 
@@ -474,25 +480,25 @@ func (i *UserAdminServiceImpl) ChangeAdminPassword(ctx context.Context, paramIn 
 	// Token is reused possibly stolen revoke everything that generated by this familyID.
 	err = repo.RevokeRefreshTokenByUserID(uint(paramIn.UserAdminId))
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPassword(): failed to revoke refresh token by user id")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPassword(): failed to revoke refresh token by user id")
+		}
 		return resp
 	}
 
 	refreshToken, err := helpers.RandomToken()
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPassword(): failed to create random token")
-		resp.ErrorMessage = "generate refresh token failed"
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPassword(): failed to create random token")
+		}
 		return resp
 	}
 
 	now, err := helpers.TimeNow()
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPassword(): fail get current time")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPassword(): fail get current time")
+		}
 		return resp
 	}
 	expire := now.Add(constants.RefreshTTL)
@@ -508,17 +514,17 @@ func (i *UserAdminServiceImpl) ChangeAdminPassword(ctx context.Context, paramIn 
 		},
 	})
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPassword(): failed to insert refresh token")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPassword(): failed to insert refresh token")
+		}
 		return resp
 	}
 
 	err = repo.Commit(ctx)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPassword(): failed to commit")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("ChangeAdminPassword(): failed to commit")
+		}
 		return resp
 	}
 
@@ -612,25 +618,25 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 
 	passwordHash, err := helpers.HashPassword(paramIn.Password)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("RegisterNewAdmin(): hash password failed")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("RegisterNewAdmin(): hash password failed")
+		}
 		return resp
 	}
 
 	now, err := helpers.TimeNow()
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("RegisterNewAdmin(): fail get current time")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("RegisterNewAdmin(): fail get current time")
+		}
 		return resp
 	}
 
 	isExists, err := repo.CheckUsernameExists(paramIn.Username)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("RegisterNewAdmin(): check username failed")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("RegisterNewAdmin(): check username failed")
+		}
 		return resp
 	}
 	if isExists {
@@ -641,9 +647,9 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 
 	isExists, err = repo.CheckEmailExists(paramIn.Email)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("RegisterNewAdmin(): check email failed")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("RegisterNewAdmin(): check email failed")
+		}
 		return resp
 	}
 	if isExists {
@@ -666,9 +672,9 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 		},
 	})
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("RegisterNewAdmin(): insert user failed")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("RegisterNewAdmin(): insert user failed")
+		}
 		return resp
 	}
 
@@ -688,9 +694,9 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 
 	err = repo.Commit(ctx)
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("RegisterNewAdmin(): failed to commit")
-		resp.ErrorMessage = err.Error()
-		resp.ErrorCode = http.StatusInternalServerError
+		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
+			i.Logger.ErrorErr(paramIn.Trace, err).Msg("RegisterNewAdmin(): failed to commit")
+		}
 		return resp
 	}
 
