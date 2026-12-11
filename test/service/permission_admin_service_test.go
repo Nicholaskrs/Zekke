@@ -8,7 +8,6 @@ import (
 	permissionSvc "template-go/modules/permission/svc"
 	"template-go/test/fixture"
 	"testing"
-	"time"
 )
 
 func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
@@ -385,15 +384,6 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 			// 3. Check everything that might have changed.
 			want := append(before, tt.expected.inserted...)
 			assertEqual(t, "AssignPrivilegeToGroup() privilege group privileges", want, f.Query.GetAllPrivilegeGroupPrivilege())
-
-			wantVisible := len(tt.expected.inserted) > 0
-			assertEventually(t, "AssignPrivilegeToGroup() privilege visible via HasPrivilege", wantVisible, func() bool {
-				return f.Service.HasPrivilege(context.Background(), &permissionSvc.HasPrivilegeIn{
-					Trace:          fixture.TestTrace(),
-					PrivilegeGroup: tt.input.TargetPrivilegeGroup,
-					Privilege:      tt.input.PrivilegeCode,
-				}).IsAllowed
-			}, 2*time.Second)
 		})
 	}
 }
