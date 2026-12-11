@@ -66,9 +66,7 @@ func (i *UserServiceImpl) LoginUser(ctx context.Context, paramIn *LoginUserIn) *
 
 	refreshToken, err := helpers.RandomToken()
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUser(): failed to create random token")
-		}
+		i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUser(): failed to create random token")
 		return resp
 	}
 
@@ -151,9 +149,7 @@ func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn)
 	// Validate role
 	isRoleExists, err := userRepo.CheckRoleExists(paramIn.UserRole)
 	if err != nil {
-		if shouldLog := resp.BaseOut.SetErr(err); shouldLog {
-			i.Logger.ErrorErr(paramIn.Trace, err).Msg("Register(): failed to check role exists")
-		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Register(): failed to check role exists")
 		return resp
 	}
 
