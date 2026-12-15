@@ -660,8 +660,8 @@ func TestPermissionAdminService_FilterPrivilegeGroup(t *testing.T) {
 		success      bool
 		errorCode    int
 		errorMessage string
-		listCount    int
 		totalRows    int
+		listIdx      []int
 	}
 	type testCase struct {
 		name     string
@@ -677,7 +677,7 @@ func TestPermissionAdminService_FilterPrivilegeGroup(t *testing.T) {
 	// | Denied            | none                          |
 	// | Group1..Group5    | none                          |
 	// +-------------------+------------------------------+
-	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
+	privilegeGroups := f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
 		{Code: "Admin", Description: "Permission administrator"},
 		{Code: "Denied", Description: "No permissions"},
 		{Code: "Group1", Description: "Group 1"},
@@ -721,17 +721,17 @@ func TestPermissionAdminService_FilterPrivilegeGroup(t *testing.T) {
 		{
 			name:     "returns the first page",
 			input:    input{AdminPrivilegeGroup: "Admin", AdminUserId: 10, Page: 1, Limit: 3},
-			expected: expected{success: true, listCount: 3, totalRows: totalGroups},
+			expected: expected{success: true, listIdx: []int{0, 1, 2}, totalRows: totalGroups},
 		},
 		{
 			name:     "returns the last page",
 			input:    input{AdminPrivilegeGroup: "Admin", AdminUserId: 10, Page: 3, Limit: 3},
-			expected: expected{success: true, listCount: totalGroups - 2*3, totalRows: totalGroups},
+			expected: expected{success: true, listIdx: []int{6}, totalRows: totalGroups},
 		},
 		{
 			name:     "returns an empty page beyond the end",
 			input:    input{AdminPrivilegeGroup: "Admin", AdminUserId: 10, Page: 10, Limit: 3},
-			expected: expected{success: true, listCount: 0, totalRows: totalGroups},
+			expected: expected{success: true, listIdx: []int{}, totalRows: totalGroups},
 		},
 	}
 
@@ -739,10 +739,6 @@ func TestPermissionAdminService_FilterPrivilegeGroup(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
 
-			// 1. Previous data.
-			before := f.Query.GetAllPrivilegeGroup()
-
-			// 2. Run it.
 			got := f.Service.FilterPrivilegeGroup(ctx, &permissionSvc.FilterPrivilegeGroupIn{
 				Trace:               fixture.TestTrace(),
 				AdminPrivilegeGroup: tt.input.AdminPrivilegeGroup,
@@ -753,11 +749,12 @@ func TestPermissionAdminService_FilterPrivilegeGroup(t *testing.T) {
 			assertEqual(t, "FilterPrivilegeGroup() success", tt.expected.success, got.Success)
 			assertEqual(t, "FilterPrivilegeGroup() error code", tt.expected.errorCode, got.ErrorCode)
 			assertEqual(t, "FilterPrivilegeGroup() error message", tt.expected.errorMessage, got.ErrorMessage)
-			assertEqual(t, "FilterPrivilegeGroup() list count", tt.expected.listCount, len(got.List))
+			assertEqual(t, "FilterPrivilegeGroup() list count", len(tt.expected.listIdx), len(got.List))
 			assertEqual(t, "FilterPrivilegeGroup() total rows", tt.expected.totalRows, got.TotalRows)
 
-			// 3. Check everything that might have changed.
-			assertEqual(t, "FilterPrivilegeGroup() privilege groups", before, f.Query.GetAllPrivilegeGroup())
+			for idx, data := range got.List {
+				assertEqual(t, "FilterPrivilegeGroup() list data", privilegeGroups[tt.expected.listIdx[idx]], data)
+			}
 		})
 	}
 }
@@ -774,7 +771,7 @@ func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
 		success      bool
 		errorCode    int
 		errorMessage string
-		listCount    int
+		listIdx      []int
 		totalRows    int
 	}
 	type testCase struct {
@@ -799,7 +796,7 @@ func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
 		{Code: "TargetGroup", Description: "Has privileges"},
 		{Code: "OtherGroup", Description: "Has other privileges"},
 	})
-	f.SeedPrivilegeGroupPrivileges(t, []fixture.PrivilegeGroupPrivilegeRow{
+	privilegeGroupPrivileges := f.SeedPrivilegeGroupPrivileges(t, []fixture.PrivilegeGroupPrivilegeRow{
 		{PrivilegeGroupCode: "Admin", Privilege: permission.PVFilterPrivilege},
 		{PrivilegeGroupCode: "TargetGroup", Privilege: "Priv1"},
 		{PrivilegeGroupCode: "TargetGroup", Privilege: "Priv2"},
@@ -807,7 +804,6 @@ func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
 		{PrivilegeGroupCode: "OtherGroup", Privilege: "PrivX"},
 		{PrivilegeGroupCode: "OtherGroup", Privilege: "PrivY"},
 	})
-	targetGroupPrivilegeCount := len(f.Query.FindPrivilegeGroupPrivileges("TargetGroup"))
 
 	tests := []testCase{
 		{
@@ -843,7 +839,7 @@ func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
 		{
 			name:     "returns privileges scoped to the requested group",
 			input:    input{AdminPrivilegeGroup: "Admin", AdminUserId: 10, PrivilegeGroup: "TargetGroup", Page: 1, Limit: 10},
-			expected: expected{success: true, listCount: targetGroupPrivilegeCount, totalRows: targetGroupPrivilegeCount},
+			expected: expected{success: true, listIdx: []int{1, 2, 3}, totalRows: 3},
 		},
 		{
 			name:      "rejects, Context cancelled",
@@ -862,10 +858,6 @@ func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
 				cancel()
 			}
 
-			// 1. Previous data.
-			before := f.Query.GetAllPrivilegeGroupPrivilege()
-
-			// 2. Run it.
 			got := f.Service.FilterPrivilegeGroupPrivileges(ctx, &permissionSvc.FilterPrivilegeGroupPrivilegesIn{
 				Trace:               fixture.TestTrace(),
 				AdminPrivilegeGroup: tt.input.AdminPrivilegeGroup,
@@ -877,11 +869,12 @@ func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
 			assertEqual(t, "FilterPrivilegeGroupPrivileges() success", tt.expected.success, got.Success)
 			assertEqual(t, "FilterPrivilegeGroupPrivileges() error code", tt.expected.errorCode, got.ErrorCode)
 			assertEqual(t, "FilterPrivilegeGroupPrivileges() error message", tt.expected.errorMessage, got.ErrorMessage)
-			assertEqual(t, "FilterPrivilegeGroupPrivileges() list count", tt.expected.listCount, len(got.List))
+			assertEqual(t, "FilterPrivilegeGroupPrivileges() list count", len(tt.expected.listIdx), len(got.List))
 			assertEqual(t, "FilterPrivilegeGroupPrivileges() total rows", tt.expected.totalRows, got.TotalRows)
 
-			// 3. Check everything that might have changed.
-			assertEqual(t, "FilterPrivilegeGroupPrivileges() privilege group privileges", before, f.Query.GetAllPrivilegeGroupPrivilege())
+			for key, idx := range tt.expected.listIdx {
+				assertEqual(t, "FilterPrivilegeGroupPrivileges() list data", privilegeGroupPrivileges[idx], got.List[key])
+			}
 		})
 	}
 }

@@ -777,7 +777,7 @@ func TestUserAdminService_FilterUser(t *testing.T) {
 	type expected struct {
 		success        bool
 		errorCode      int
-		userCount      int
+		userIdx        []int
 		totalRows      int
 		privilegeCalls int
 	}
@@ -796,7 +796,7 @@ func TestUserAdminService_FilterUser(t *testing.T) {
 	// | user-1..3    | active       |
 	// | deleted-user | soft deleted |
 	// +--------------+--------------+
-	f.SeedUsers(t, []fixture.UserRow{
+	users := f.SeedUsers(t, []fixture.UserRow{
 		{Username: "user-1"},
 		{Username: "user-2"},
 		{Username: "user-3"},
@@ -811,25 +811,25 @@ func TestUserAdminService_FilterUser(t *testing.T) {
 		{
 			name:            "returns the first page",
 			input:           input{Limit: 2, Page: 1, AdminPrivilegeGroup: "SuperAdmin"},
-			expected:        expected{success: true, userCount: 2, totalRows: 3, privilegeCalls: 1},
+			expected:        expected{success: true, userIdx: []int{0, 1}, totalRows: 3, privilegeCalls: 1},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
 		},
 		{
 			name:            "returns the remaining rows on the last page",
 			input:           input{Limit: 2, Page: 2, AdminPrivilegeGroup: "SuperAdmin"},
-			expected:        expected{success: true, userCount: 1, totalRows: 3, privilegeCalls: 1},
+			expected:        expected{success: true, userIdx: []int{2}, totalRows: 3, privilegeCalls: 1},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
 		},
 		{
 			name:            "returns everything when the limit is large and hides deleted users",
 			input:           input{Limit: 100, Page: 1, AdminPrivilegeGroup: "SuperAdmin"},
-			expected:        expected{success: true, userCount: 3, totalRows: 3, privilegeCalls: 1},
+			expected:        expected{success: true, userIdx: []int{0, 1, 2}, totalRows: 3, privilegeCalls: 1},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
 		},
 		{
 			name:            "page past the end is empty but keeps the total",
 			input:           input{Limit: 2, Page: 5, AdminPrivilegeGroup: "SuperAdmin"},
-			expected:        expected{success: true, userCount: 0, totalRows: 3, privilegeCalls: 1},
+			expected:        expected{success: true, userIdx: []int{}, totalRows: 3, privilegeCalls: 1},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
 		},
 		{
@@ -879,10 +879,10 @@ func TestUserAdminService_FilterUser(t *testing.T) {
 				assertEqual(t, "FilterUser() total rows", 0, got.TotalRows)
 				return
 			}
-			assertEqual(t, "FilterUser() users", tt.expected.userCount, len(got.Users))
+			assertEqual(t, "FilterUser() users", len(tt.expected.userIdx), len(got.Users))
 			assertEqual(t, "FilterUser() total rows", tt.expected.totalRows, got.TotalRows)
-			for _, u := range got.Users {
-				assertNil(t, "returned user DeletedAt", u.DeletedAt)
+			for key, idx := range tt.expected.userIdx {
+				assertEqual(t, "FilterUser() users data", users[idx], got.Users[key])
 			}
 		})
 	}
