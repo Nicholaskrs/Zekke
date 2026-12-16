@@ -33,18 +33,6 @@ func (w *UserRepositoryWrite) Rollback(ctx context.Context) {
 	w.transaction.Rollback()
 }
 
-func (w *UserRepositoryWrite) LockUser(userId uint) (*model.User, error) {
-	var user model.User
-	if err := w.transaction.Clauses(
-		clause.Locking{
-			Strength: "UPDATE",
-		},
-	).Where("id = ?", userId).First(&user).Error; err != nil {
-		return nil, helpers.Wrap(err)
-	}
-	return &user, nil
-}
-
 // CreateUser used to insert new row data. It returns inserted ID and error
 func (w *UserRepositoryWrite) CreateUser(param *model.User) (uint, error) {
 	if err := w.transaction.Create(&param).Error; err != nil {

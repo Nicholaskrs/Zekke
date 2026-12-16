@@ -69,16 +69,6 @@ type GetUserOut struct {
 	User *model.User
 }
 
-type GetSalesUserIn struct {
-	Trace  *logtrace.LogTrace
-	UserID uint
-}
-
-type GetSalesUserOut struct {
-	dto.BaseOut
-	Users []*model.User
-}
-
 type InsertFcmTokenIn struct {
 	Trace  *logtrace.LogTrace
 	UserID uint

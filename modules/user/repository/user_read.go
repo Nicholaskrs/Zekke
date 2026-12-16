@@ -74,15 +74,6 @@ func (r *UserRepositoryRead) CheckUserExistsByUsername(username string) (bool, e
 	return count > 0, nil
 }
 
-// FindUserByExternalID retrieves a user by their externalID.
-func (r *UserRepositoryRead) FindUserByExternalID(externalID string) (*model.User, error) {
-	var user model.User
-	if err := r.transaction.Where("external_id = ?", externalID).Where("deleted_at IS NULL").First(&user).Error; err != nil {
-		return nil, helpers.Wrap(err)
-	}
-	return &user, nil
-}
-
 // FilterUser retrieves a user based on given filter. It returns model user and error.
 func (r *UserRepositoryRead) FilterUser(filterUser FilterUser) ([]*model.User, error) {
 	var users []*model.User
@@ -129,15 +120,6 @@ func (r *UserRepositoryRead) applyFilterUser(filterUser FilterUser, query *gorm.
 		query = query.Where("deleted_at IS NULL")
 	}
 	return query
-}
-
-// GetAllUser retrieves a all users.
-func (r *UserRepositoryRead) GetAllUser() ([]uint, error) {
-	var userIDs []uint
-	if err := r.transaction.Model(&model.User{}).Select("id").Find(&userIDs).Error; err != nil {
-		return nil, helpers.Wrap(err)
-	}
-	return userIDs, nil
 }
 
 func (r *UserRepositoryRead) GetUserFcmToken(userId uint) ([]*model.FcmToken, error) {
