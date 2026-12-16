@@ -1413,3 +1413,71 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 		})
 	}
 }
+
+func TestUserAdminService_GetActiveAdminSession(t *testing.T) {
+	type expected struct {
+		isActive       bool
+		privilegeGroup string
+	}
+	type testCase struct {
+		name     string
+		adminID  func(users []*model.User) int
+		expected expected
+	}
+
+	f := fixture.NewUserFixture(t)
+	now, err := helpers.TimeNow()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// +---------------+--------+-----------+-----------------+
+	// | Username      | Role   | DeletedAt | Privilege group |
+	// +---------------+--------+-----------+-----------------+
+	// | active-admin  | Admin  | NULL      | SuperAdmin      |
+	// | deleted-admin | Admin  | NOW       | SuperAdmin      |
+	// | plain-user    | User   | NULL      | -               |
+	// +---------------+--------+-----------+-----------------+
+	users := f.SeedUsers(t, []fixture.UserRow{
+		{Username: "active-admin", Role: "Admin"},
+		{Username: "deleted-admin", Role: "Admin", DeletedAt: new(now)},
+		{Username: "plain-user", Role: "User"},
+	})
+	f.SeedAdminPrivilegeGroup(t, users[0].ID, "SuperAdmin")
+	f.SeedAdminPrivilegeGroup(t, users[1].ID, "SuperAdmin")
+
+	tests := []testCase{
+		{
+			name:     "active admin returns the current privilege group",
+			adminID:  func(u []*model.User) int { return int(u[0].ID) },
+			expected: expected{isActive: true, privilegeGroup: "SuperAdmin"},
+		},
+		{
+			name:     "deleted admin is not active",
+			adminID:  func(u []*model.User) int { return int(u[1].ID) },
+			expected: expected{isActive: false},
+		},
+		{
+			name:     "non-admin user is not active",
+			adminID:  func(u []*model.User) int { return int(u[2].ID) },
+			expected: expected{isActive: false},
+		},
+		{
+			name:     "unknown id is not active",
+			adminID:  func([]*model.User) int { return 999999 },
+			expected: expected{isActive: false},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := f.AdminService.GetActiveAdminSession(context.Background(), &userSvc.GetActiveAdminSessionIn{
+				Trace:       fixture.TestTrace(),
+				UserAdminId: tt.adminID(users),
+			})
+			assertTrue(t, "GetActiveAdminSession() success", got.Success)
+			assertEqual(t, "GetActiveAdminSession() isActive", tt.expected.isActive, got.IsActive)
+			assertEqual(t, "GetActiveAdminSession() privilegeGroup", tt.expected.privilegeGroup, got.PrivilegeGroup)
+		})
+	}
+}

@@ -30,6 +30,11 @@ type UserAdminService interface {
 	// RegisterNewAdmin used to register a new administrator in the system. It takes the registration parameters
 	// and creates a new admin account, returning the registration result.
 	RegisterNewAdmin(ctx context.Context, paramIn *RegisterNewAdminIn) *RegisterNewAdminOut
+
+	// GetActiveAdminSession reports whether an admin account is still active and returns its
+	// current privilege group. It is called on every admin request, so a demoted or deleted
+	// admin loses access immediately instead of when their access token expires.
+	GetActiveAdminSession(ctx context.Context, paramIn *GetActiveAdminSessionIn) *GetActiveAdminSessionOut
 }
 
 type LoginUserAdminIn struct {
@@ -111,4 +116,15 @@ type RegisterNewAdminIn struct {
 type RegisterNewAdminOut struct {
 	InsertedUserId uint
 	dto.BaseOut
+}
+
+type GetActiveAdminSessionIn struct {
+	Trace       *logtrace.LogTrace
+	UserAdminId int
+}
+
+type GetActiveAdminSessionOut struct {
+	dto.BaseOut
+	IsActive       bool
+	PrivilegeGroup string
 }

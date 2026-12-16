@@ -133,7 +133,7 @@ func (i *UserAdminServiceImpl) generateToken(id uint, email string, name string,
 		Email:            email,
 		FullName:         name,
 		PrivilegeGroup:   privilegeGroup,
-		RegisteredClaims: auth.NewRegisteredClaims(i.Config.JwtIssuer, auth.AudienceAdmin, time.Now(), time.Hour*24),
+		RegisteredClaims: auth.NewRegisteredClaims(i.Config.JwtIssuer, auth.AudienceAdmin, time.Now(), constants.AccessTTL),
 	}
 
 	tokenStr, err := auth.Sign(claims, i.Config.JwtSecret)
@@ -653,5 +653,41 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 
 	resp.Success = true
 	resp.InsertedUserId = newAdminId
+	return resp
+}
+
+func (i *UserAdminServiceImpl) GetActiveAdminSession(ctx context.Context, paramIn *GetActiveAdminSessionIn) *GetActiveAdminSessionOut {
+	resp := &GetActiveAdminSessionOut{}
+	if paramIn.UserAdminId <= 0 {
+		resp.Success = true
+		return resp
+	}
+
+	repo := i.UserStorage.NewUserRepositoryRead(ctx)
+
+	user, err := repo.FindUserByID(uint(paramIn.UserAdminId))
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			// Deleted or unknown account: not active.
+			resp.Success = true
+			return resp
+		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "GetActiveAdminSession(): find user failed")
+		return resp
+	}
+	if user.Role != constants.RoleAdmin {
+		resp.Success = true
+		return resp
+	}
+
+	privilegeGroup, err := repo.GetAdminUserPrivilegeGroup(user.ID)
+	if err != nil {
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "GetActiveAdminSession(): get privilege group failed")
+		return resp
+	}
+
+	resp.Success = true
+	resp.IsActive = true
+	resp.PrivilegeGroup = privilegeGroup
 	return resp
 }

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"template-go/base/auth"
@@ -57,8 +58,14 @@ func AuthorizeJWT(config config.Config) gin.HandlerFunc {
 	}
 }
 
-// AuthorizeAdminJWT accepts only admin access tokens.
-func AuthorizeAdminJWT(config config.Config) gin.HandlerFunc {
+// AdminSessionLookup returns whether the admin account is still active and its
+// current privilege group.
+type AdminSessionLookup func(ctx context.Context, adminID int) (privilegeGroup string, active bool, err error)
+
+// AuthorizeAdminJWT accepts only admin access tokens whose account is still active.
+// The privilege group is read from the database on each request instead of being
+// trusted from the token, so demoting or deleting an admin takes effect immediately.
+func AuthorizeAdminJWT(config config.Config, lookup AdminSessionLookup) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tokenString, ok := bearerToken(c)
 		if !ok {
@@ -72,11 +79,21 @@ func AuthorizeAdminJWT(config config.Config) gin.HandlerFunc {
 			return
 		}
 
+		privilegeGroup, active, err := lookup(c.Request.Context(), int(claims.AdminID))
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": http.StatusInternalServerError, "message": "internal server error"})
+			return
+		}
+		if !active {
+			abortUnauthorized(c, "Unauthorized access, account is no longer active")
+			return
+		}
+
 		// save user's name, role and id
 		c.Set(constants.ContextAdminID, int(claims.AdminID))
 		c.Set("fullName", claims.FullName)
 		c.Set("email", claims.Email)
-		c.Set(constants.ContextAdminPrivilegeGroup, claims.PrivilegeGroup)
+		c.Set(constants.ContextAdminPrivilegeGroup, privilegeGroup)
 		c.Next()
 	}
 }
