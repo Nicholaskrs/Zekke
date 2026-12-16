@@ -9,7 +9,6 @@ import (
 	"template-go/util/logtrace"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
 type PermissionAdminHandler struct {
@@ -29,12 +28,7 @@ func (h *PermissionAdminHandler) CreatePrivilegeGroup(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.CreatePrivilegeGroupReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "privilege group", constants.MethodCreate, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "privilege group", constants.MethodCreate, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "privilege group", constants.MethodCreate, &request, err, trace.TraceId)
 		return
 	}
 
@@ -66,12 +60,7 @@ func (h *PermissionAdminHandler) AssignPrivilegeToGroup(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.AssignPrivilegeToGroupReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "assign privilege to privilege group", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "assign privilege to privilege group", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "assign privilege to privilege group", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
 
@@ -103,12 +92,7 @@ func (h *PermissionAdminHandler) FilterAdminGroup(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.FilterAdminGroupReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "privilege group", constants.MethodGet, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "privilege group", constants.MethodGet, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "privilege group", constants.MethodGet, &request, err, trace.TraceId)
 		return
 	}
 
@@ -145,12 +129,7 @@ func (h *PermissionAdminHandler) AssignAdminUserToPrivilegeGroup(c *gin.Context)
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.AssignAdminUserToPrivilegeGroupReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "assign privilege to user", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "assign privilege to user", constants.MethodFetch, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "assign privilege to user", constants.MethodFetch, &request, err, trace.TraceId)
 		return
 	}
 
@@ -182,12 +161,7 @@ func (h *PermissionAdminHandler) FilterPrivilegeGroupPrivileges(c *gin.Context) 
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.FilterPrivilegeGroupPrivilegesReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "privilege", constants.MethodGet, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "privilege", constants.MethodGet, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "privilege", constants.MethodGet, &request, err, trace.TraceId)
 		return
 	}
 

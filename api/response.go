@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"template-go/base/constants"
@@ -17,17 +18,34 @@ type Response struct {
 	ValidationErrors []ValidationError `json:"errors"`
 }
 
+func messagePrefix(module string, messageType constants.MethodType) string {
+	if messageType != "" {
+		return fmt.Sprintf("%s %s", messageType, module)
+	}
+	return module
+}
+
+// ReturnBindError responds to a request body that could not be bound: 422 with
+// field errors when validation failed, 400 when the body itself is malformed.
+// The parser's error text is not sent to the client.
+func ReturnBindError(c *gin.Context, module string, messageType constants.MethodType, data interface{}, err error, traceID string) {
+	var ve validator.ValidationErrors
+	if errors.As(err, &ve) {
+		ReturnValidationError(c, module, messageType, data, ve, traceID)
+		return
+	}
+	c.JSON(http.StatusBadRequest, Response{
+		TraceID: traceID,
+		Message: fmt.Sprintf("%s failed: invalid request body", messagePrefix(module, messageType)),
+	})
+}
+
 // ReturnValidationError used to return json response with validation errors
 func ReturnValidationError(c *gin.Context, module string, messageType constants.MethodType, data interface{}, err validator.ValidationErrors, traceID string) {
-	var messagePrefix string
-	if messageType != "" {
-		messagePrefix = fmt.Sprintf("%s %s", messageType, module)
-	} else {
-		messagePrefix = module
-	}
+	prefix := messagePrefix(module, messageType)
 	c.JSON(http.StatusUnprocessableEntity, Response{
 		TraceID:          traceID,
-		Message:          fmt.Sprintf("%s failed", messagePrefix),
+		Message:          fmt.Sprintf("%s failed", prefix),
 		ValidationErrors: SetValidationMessage(err, data),
 	})
 }
@@ -36,12 +54,7 @@ func ReturnValidationError(c *gin.Context, module string, messageType constants.
 // If response status == OK, the it will return data wil http status 200.
 // Otherwise, it wull return based on parameter status code and return failed message.
 func ReturnResponse(c *gin.Context, module string, messageType constants.MethodType, data interface{}, message string, statusCode int, traceID string) {
-	var messagePrefix string
-	if messageType != "" {
-		messagePrefix = fmt.Sprintf("%s %s", messageType, module)
-	} else {
-		messagePrefix = module
-	}
+	prefix := messagePrefix(module, messageType)
 	// A failure without a usable status code must not be sent as 200: gin ignores
 	// WriteHeader(0) and would keep the default 200.
 	if message != "" && statusCode < http.StatusBadRequest {
@@ -54,7 +67,7 @@ func ReturnResponse(c *gin.Context, module string, messageType constants.MethodT
 	if statusCode == http.StatusOK {
 		data := Response{
 			TraceID: traceID,
-			Message: fmt.Sprintf("%s success", messagePrefix),
+			Message: fmt.Sprintf("%s success", prefix),
 			Data:    data,
 		}
 		c.JSON(http.StatusOK, data)
@@ -63,22 +76,7 @@ func ReturnResponse(c *gin.Context, module string, messageType constants.MethodT
 
 	c.JSON(statusCode, Response{
 		TraceID: traceID,
-		Message: fmt.Sprintf("%s failed: %s", messagePrefix, message),
-	})
-
-}
-
-// ReturnInternalServerError used to return json response with http error code 500.
-func ReturnInternalServerError(c *gin.Context, module string, messageType constants.MethodType, err error, traceID string) {
-	var messagePrefix string
-	if messageType != "" {
-		messagePrefix = fmt.Sprintf("%s %s", messageType, module)
-	} else {
-		messagePrefix = module
-	}
-	c.JSON(http.StatusInternalServerError, Response{
-		TraceID: traceID,
-		Message: fmt.Sprintf("%s failed: %s", messagePrefix, err.Error()),
+		Message: fmt.Sprintf("%s failed: %s", prefix, message),
 	})
 
 }

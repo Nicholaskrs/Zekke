@@ -11,7 +11,6 @@ import (
 	"template-go/util/logtrace"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
 type UserAdminHandler struct {
@@ -32,12 +31,7 @@ func (handler *UserAdminHandler) Login(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.AuthReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "login", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "login", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "login", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
 
@@ -73,12 +67,7 @@ func (handler *UserAdminHandler) FilterUser(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.FilterUserReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "filter user", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "filter user", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "filter user", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
 	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
@@ -121,12 +110,7 @@ func (handler *UserAdminHandler) DeleteUser(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.DeleteUserReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "user", constants.MethodDelete, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "user", constants.MethodDelete, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "user", constants.MethodDelete, &request, err, trace.TraceId)
 		return
 	}
 	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
@@ -161,12 +145,7 @@ func (handler *UserAdminHandler) Refresh(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.RefreshReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "refresh", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "refresh", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "refresh", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
 	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
@@ -201,12 +180,7 @@ func (handler *UserAdminHandler) ChangePassword(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.ChangePasswordReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "refresh", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "refresh", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "refresh", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
 	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
@@ -245,12 +219,7 @@ func (handler *UserAdminHandler) RegisterNewAdmin(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.RegisterNewAdminReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "register admin", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "register admin", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "register admin", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
 	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)

@@ -10,7 +10,6 @@ import (
 	"template-go/util/logtrace"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
 type UserHandler struct {
@@ -31,12 +30,7 @@ func (handler *UserHandler) Login(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := apiPublic.AuthReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "login", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "login", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "login", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
 
@@ -73,12 +67,7 @@ func (handler *UserHandler) Register(c *gin.Context) {
 
 	request := apiPublic.UserRegisterReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "register", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "register", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "register", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
 
@@ -146,12 +135,7 @@ func (handler *UserHandler) InsertFcmToken(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := apiPublic.InsertFcmTokenReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "fcm token", constants.MethodCreate, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "fcm token", constants.MethodCreate, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "fcm token", constants.MethodCreate, &request, err, trace.TraceId)
 		return
 	}
 
@@ -180,12 +164,7 @@ func (handler *UserHandler) DeleteFcmToken(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := apiPublic.DeleteFcmTokenReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "fcm token", constants.MethodDelete, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "fcm token", constants.MethodDelete, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "fcm token", constants.MethodDelete, &request, err, trace.TraceId)
 		return
 	}
 
@@ -214,12 +193,7 @@ func (handler *UserHandler) Refresh(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := apiPublic.RefreshReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "refresh", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "refresh", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "refresh", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
 	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
