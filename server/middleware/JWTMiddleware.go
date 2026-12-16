@@ -13,16 +13,11 @@ import (
 
 const bearerSchema = "Bearer "
 
-// bearerToken extracts the token from the Authorization cookie or header. It returns
-// false when both are missing or the value does not use the Bearer scheme.
+// bearerToken extracts the token from the Authorization header. It returns false
+// when the header is missing or does not use the Bearer scheme. Cookies are not
+// read: browsers attach them to cross-site requests, which would allow CSRF.
 func bearerToken(c *gin.Context) (string, bool) {
-	var authHeader string
-	if cookie, err := c.Request.Cookie("Authorization"); err == nil {
-		authHeader = cookie.Value
-	}
-	if authHeader == "" {
-		authHeader = c.GetHeader("Authorization")
-	}
+	authHeader := c.GetHeader("Authorization")
 	if !strings.HasPrefix(authHeader, bearerSchema) {
 		return "", false
 	}

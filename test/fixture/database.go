@@ -44,6 +44,7 @@ func NewTestDatabase(t *testing.T) (*gorm.DB, config.Config) {
 		DbPort:         postgresPort,
 		DbDriver:       "postgres",
 		DbTimezone:     timezone,
+		DbSslMode:      "disable",
 		DbMaxOpenConns: 2,
 		DbMaxIdleConns: 1,
 	}

@@ -3,7 +3,9 @@ package config
 import (
 	"fmt"
 	"os"
+	"strings"
 
+	"github.com/rs/zerolog"
 	"github.com/spf13/viper"
 )
 
@@ -15,6 +17,7 @@ type Config struct {
 	DbPort                      string `mapstructure:"DB_PORT"`
 	DbDriver                    string `mapstructure:"DB_DRIVER"`
 	DbTimezone                  string `mapstructure:"DB_TIMEZONE"`
+	DbSslMode                   string `mapstructure:"DB_SSLMODE"`
 	DbMaxOpenConns              int    `mapstructure:"DB_MAX_OPEN_CONNS"`
 	DbMaxIdleConns              int    `mapstructure:"DB_MAX_IDLE_CONNS"`
 	RedisAddr                   string `mapstructure:"REDIS_ADDR"`
@@ -28,6 +31,7 @@ type Config struct {
 	HostDomain                  string `mapstructure:"HOST_DOMAIN"`
 	ServerPort                  string `mapstructure:"SERVER_PORT"`
 	LogType                     string `mapstructure:"LOG_TYPE"`
+	LogLevel                    string `mapstructure:"LOG_LEVEL"`
 	StorageRegion               string `mapstructure:"STORAGE_REGION"`
 	StorageBucket               string `mapstructure:"STORAGE_BUCKET"`
 	StorageBasePath             string `mapstructure:"STORAGE_BASE_PATH"`
@@ -96,4 +100,36 @@ func validateSecret(name, value string, minLength int) error {
 		return fmt.Errorf("%s must be at least %d characters long", name, minLength)
 	}
 	return nil
+}
+
+// AllowedOrigins returns the CORS origins listed in HOST_DOMAIN (comma-separated).
+func (c Config) AllowedOrigins() []string {
+	var origins []string
+	for _, origin := range strings.Split(c.HostDomain, ",") {
+		if origin = strings.TrimSpace(origin); origin != "" {
+			origins = append(origins, strings.TrimRight(origin, "/"))
+		}
+	}
+	return origins
+}
+
+// PostgresSslMode returns DB_SSLMODE, defaulting to "require" so connections are
+// encrypted unless explicitly disabled (for example for a local database).
+func (c Config) PostgresSslMode() string {
+	if c.DbSslMode == "" {
+		return "require"
+	}
+	return c.DbSslMode
+}
+
+// ZerologLevel returns the configured LOG_LEVEL, defaulting to info.
+func (c Config) ZerologLevel() (zerolog.Level, error) {
+	if c.LogLevel == "" {
+		return zerolog.InfoLevel, nil
+	}
+	level, err := zerolog.ParseLevel(strings.ToLower(c.LogLevel))
+	if err != nil {
+		return zerolog.NoLevel, fmt.Errorf("LOG_LEVEL %q is not a valid level", c.LogLevel)
+	}
+	return level, nil
 }

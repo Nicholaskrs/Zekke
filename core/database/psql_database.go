@@ -2,6 +2,8 @@ package database
 
 import (
 	"fmt"
+	"net"
+	"net/url"
 	customLog "template-go/core/telemetry/logger"
 	"template-go/data/model"
 	"template-go/util/config"
@@ -29,14 +31,18 @@ func (*PsqlDatabase) SetupModels(log customLog.Logger, config *config.Config) *g
 		TraceId: uuid.New().String(),
 	}
 
-	connName := fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%s sslmode=disable TimeZone=%s",
-		config.DbHost,
-		config.DbUser,
-		config.DbPassword,
-		config.DbName,
-		config.DbPort,
-		config.DbTimezone,
-	)
+	// Build a URL DSN so special characters in the credentials are escaped.
+	dsn := url.URL{
+		Scheme: "postgres",
+		User:   url.UserPassword(config.DbUser, config.DbPassword),
+		Host:   net.JoinHostPort(config.DbHost, config.DbPort),
+		Path:   config.DbName,
+	}
+	query := dsn.Query()
+	query.Set("sslmode", config.PostgresSslMode())
+	query.Set("TimeZone", config.DbTimezone)
+	dsn.RawQuery = query.Encode()
+	connName := dsn.String()
 
 	gormConfig := &gorm.Config{
 		SkipDefaultTransaction: true,
