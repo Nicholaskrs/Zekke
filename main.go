@@ -11,6 +11,7 @@ import (
 	"template-go/core/telemetry/logger"
 	"template-go/core/telemetry/metric"
 	"template-go/core/telemetry/trace"
+	"template-go/server/middleware"
 	routes "template-go/server/router"
 	"template-go/util/config"
 	"time"
@@ -56,6 +57,9 @@ func main() {
 	router.Use(trace.GinHandler)
 	router.Use(logger.RouterLogger())
 	router.Use(metric.GinMiddleware())
+	// Registered after the logger and metrics so a recovered panic is still
+	// recorded by them as a 500 response.
+	router.Use(middleware.Recovery(logger))
 
 	// TODO: Before deploying to production, set AllowAllOrigins to false
 	// and configure HOST_DOMAIN with a comma-separated list of allowed
