@@ -528,7 +528,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			var existsCalls, hasPrivCalls, assignCalls int
 
 			f.PermissionService.CheckAdminGroupPrivilegeExistsFunc = func(ctx context.Context, in *permissionSvc.CheckAdminGroupPrivilegeExistsIn) *permissionSvc.CheckAdminGroupPrivilegeExistsOut {
-				assertEqual(t, "PermissionMockInput", in.AdminPrivilegeGroup, tt.input.PrivilegeGroup)
+				// The caller's group is checked for the privilege; the target group for existence.
+				assertEqual(t, "PermissionMockInput caller group", in.AdminPrivilegeGroup, tt.input.AdminPrivilegeGroup)
+				assertEqual(t, "PermissionMockInput target group", in.PrivilegeGroup, tt.input.PrivilegeGroup)
 				existsCalls++
 				return tt.privilegeExistsMock
 			}

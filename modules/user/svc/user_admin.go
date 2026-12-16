@@ -531,7 +531,8 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 
 	getAdminGroupPrivilegeResp := i.PermissionAdminService.CheckAdminGroupPrivilegeExists(ctx, &permissionSvc.CheckAdminGroupPrivilegeExistsIn{
 		Trace:               paramIn.Trace,
-		AdminPrivilegeGroup: paramIn.PrivilegeGroup,
+		AdminPrivilegeGroup: paramIn.AdminPrivilegeGroup,
+		PrivilegeGroup:      paramIn.PrivilegeGroup,
 	})
 	if getAdminGroupPrivilegeResp.Success == false {
 		i.Logger.Error(paramIn.Trace).Msg("RegisterNewAdmin(): get admin privilege failed")

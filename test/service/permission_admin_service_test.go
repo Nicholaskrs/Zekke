@@ -567,6 +567,7 @@ func TestPermissionAdminService_GetAdminGroupPrivilege(t *testing.T) {
 func TestPermissionAdminService_CheckAdminGroupPrivilegeExists(t *testing.T) {
 	type input struct {
 		AdminPrivilegeGroup string
+		PrivilegeGroup      string
 	}
 	type expected struct {
 		success      bool
@@ -600,22 +601,32 @@ func TestPermissionAdminService_CheckAdminGroupPrivilegeExists(t *testing.T) {
 	tests := []testCase{
 		{
 			name:     "rejects empty AdminPrivilegeGroup",
-			input:    input{AdminPrivilegeGroup: ""},
+			input:    input{AdminPrivilegeGroup: "", PrivilegeGroup: "Admin"},
 			expected: expected{errorCode: http.StatusBadRequest, errorMessage: "AdminPrivilegeGroup Empty"},
 		},
 		{
+			name:     "rejects empty PrivilegeGroup",
+			input:    input{AdminPrivilegeGroup: "Admin", PrivilegeGroup: ""},
+			expected: expected{errorCode: http.StatusBadRequest, errorMessage: "PrivilegeGroup Empty"},
+		},
+		{
 			name:     "forbids an admin group without the permission",
-			input:    input{AdminPrivilegeGroup: "Denied"},
+			input:    input{AdminPrivilegeGroup: "Denied", PrivilegeGroup: "Admin"},
 			expected: expected{errorCode: http.StatusForbidden, errorMessage: "User has no permission"},
 		},
 		{
-			name:     "confirms the admin's own group exists",
-			input:    input{AdminPrivilegeGroup: "Admin"},
+			name:     "checks the target group, not the caller's group",
+			input:    input{AdminPrivilegeGroup: "Admin", PrivilegeGroup: "Denied"},
 			expected: expected{success: true, isExists: true},
 		},
 		{
+			name:     "reports a missing target group",
+			input:    input{AdminPrivilegeGroup: "Admin", PrivilegeGroup: "Missing"},
+			expected: expected{success: true, isExists: false},
+		},
+		{
 			name:      "rejects, Context cancelled",
-			input:     input{AdminPrivilegeGroup: "Admin"},
+			input:     input{AdminPrivilegeGroup: "Admin", PrivilegeGroup: "Denied"},
 			expected:  expected{errorCode: 499, errorMessage: "request canceled"},
 			cancelCtx: true,
 		},
@@ -637,6 +648,7 @@ func TestPermissionAdminService_CheckAdminGroupPrivilegeExists(t *testing.T) {
 			got := f.Service.CheckAdminGroupPrivilegeExists(ctx, &permissionSvc.CheckAdminGroupPrivilegeExistsIn{
 				Trace:               fixture.TestTrace(),
 				AdminPrivilegeGroup: tt.input.AdminPrivilegeGroup,
+				PrivilegeGroup:      tt.input.PrivilegeGroup,
 			})
 			assertEqual(t, "CheckAdminGroupPrivilegeExists() success", tt.expected.success, got.Success)
 			assertEqual(t, "CheckAdminGroupPrivilegeExists() error code", tt.expected.errorCode, got.ErrorCode)

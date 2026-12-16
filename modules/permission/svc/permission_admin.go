@@ -293,6 +293,12 @@ func (i *PermissionAdminServiceImpl) CheckAdminGroupPrivilegeExists(ctx context.
 		return resp
 	}
 
+	if paramIn.PrivilegeGroup == "" {
+		resp.ErrorMessage = "PrivilegeGroup Empty"
+		resp.ErrorCode = http.StatusBadRequest
+		return resp
+	}
+
 	permissionRepo := i.Repository.NewPermissionRepositoryRead(ctx)
 
 	isAllowed, err := i.hasPrivilege(permissionRepo, paramIn.AdminPrivilegeGroup, permissionConst.PVCheckAdminGroupPrivilegeExists)
@@ -307,7 +313,7 @@ func (i *PermissionAdminServiceImpl) CheckAdminGroupPrivilegeExists(ctx context.
 		return resp
 	}
 
-	isExists, err := permissionRepo.CheckPrivilegeGroupExists(paramIn.AdminPrivilegeGroup)
+	isExists, err := permissionRepo.CheckPrivilegeGroupExists(paramIn.PrivilegeGroup)
 	if err != nil {
 		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "CheckAdminGroupPrivilegeExists(): failed to get check group privileges")
 		return resp
