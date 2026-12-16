@@ -1,6 +1,7 @@
 package permission
 
 import (
+	"strings"
 	"template-go/base/helpers"
 	"template-go/data/model"
 
@@ -116,7 +117,7 @@ func (r *PermissionRepositoryRead) CheckPrivilegeGroupPrivilegeExists(privilegeG
 
 func (r *PermissionRepositoryRead) applyFilterPrivilegeGroup(filter FilterPrivilegeGroup, query *gorm.DB) *gorm.DB {
 	if filter.CodeStartWith != "" {
-		query = query.Where("code ", "LIKE", filter.CodeStartWith+"%")
+		query = query.Where("code LIKE ?", escapeLike(filter.CodeStartWith)+"%")
 	}
 	return query
 
@@ -197,4 +198,9 @@ func (r *PermissionRepositoryRead) FilterPrivilegeGroupPrivilegeCount(filter Fil
 		return 0, helpers.Wrap(err)
 	}
 	return int(count), nil
+}
+
+// escapeLike escapes the LIKE wildcards in a user-supplied prefix.
+func escapeLike(value string) string {
+	return strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(value)
 }

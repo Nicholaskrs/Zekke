@@ -247,8 +247,8 @@ func (i *UserServiceImpl) InsertFcmToken(ctx context.Context, paramIn *InsertFcm
 	userRepo := i.UserStorage.NewUserRepositoryWrite(ctx)
 	defer userRepo.Rollback(ctx)
 
-	// Check if user already exists based on its username. If yes, return error indicating that the username cannot be duplicated.
-	usr, err := userRepo.FindUserByID(paramIn.UserID)
+	// The user must exist and not be deleted.
+	_, err := userRepo.FindUserByID(paramIn.UserID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			resp.ErrorMessage = "user not found"
@@ -256,12 +256,6 @@ func (i *UserServiceImpl) InsertFcmToken(ctx context.Context, paramIn *InsertFcm
 			return resp
 		}
 		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "CreateFcmToken(): failed to check userID exists")
-		return resp
-	}
-
-	if usr == nil {
-		resp.ErrorMessage = "user not found"
-		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
 
@@ -324,8 +318,8 @@ func (i *UserServiceImpl) GetUserFcmToken(ctx context.Context, paramIn *GetUserF
 	resp := &GetUserFcmTokenOut{}
 	userRepo := i.UserStorage.NewUserRepositoryRead(ctx)
 
-	// Check if user already exists based on its username. If yes, return error indicating that the username cannot be duplicated.
-	isUserExists, err := userRepo.FindUserByID(paramIn.UserID)
+	// The user must exist and not be deleted.
+	_, err := userRepo.FindUserByID(paramIn.UserID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			resp.ErrorCode = http.StatusNotFound
@@ -335,12 +329,6 @@ func (i *UserServiceImpl) GetUserFcmToken(ctx context.Context, paramIn *GetUserF
 		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "GetUserFcmToken(): failed to check userID exists")
 		return resp
 
-	}
-
-	if isUserExists == nil {
-		resp.ErrorMessage = "user not found"
-		resp.ErrorCode = http.StatusBadRequest
-		return resp
 	}
 
 	fcmTokens, err := userRepo.GetUserFcmToken(paramIn.UserID)

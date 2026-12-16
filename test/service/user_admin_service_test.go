@@ -717,6 +717,14 @@ func TestUserAdminService_LoginUserAdmin(t *testing.T) {
 				out.ErrorCode = http.StatusNotFound
 			}),
 		},
+		{
+			name:     "rejects an admin without a privilege group",
+			input:    input{Username: "root", Password: "secret123"},
+			expected: expected{errorCode: http.StatusForbidden, privilegeGet: 1},
+			privilegeOut: fixture.Modify(defaultPrivilegeOut, func(out *permissionSvc.GetAdminGroupPrivilegeOut) {
+				out.AdminPrivilegeGroup = ""
+			}),
+		},
 	}
 
 	for _, tt := range tests {
@@ -924,7 +932,9 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 		{Username: "target"},
 		{Username: "bystander"},
 		{Username: "already-gone", DeletedAt: new(time.Now())},
+		{Username: "root-admin"},
 	})
+	f.SeedAdminPrivilegeGroup(t, users[3].ID, constants.SuperUserPrivilegeGroup)
 
 	// {{RefreshToken table}}
 	// +---------+
@@ -997,6 +1007,18 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 			name:            "already deleted user",
 			input:           input{UserId: int(users[2].ID), AdminUserId: 888, AdminPrivilegeGroup: "SuperAdmin"},
 			expected:        expected{errorCode: http.StatusNotFound, privilegeCalls: 1},
+			hasPrivilegeOut: defaultHasPrivilegeOut(),
+		},
+		{
+			name:            "rejects deleting your own account",
+			input:           input{UserId: int(users[1].ID), AdminUserId: int(users[1].ID), AdminPrivilegeGroup: "SuperAdmin"},
+			expected:        expected{errorCode: http.StatusBadRequest, privilegeCalls: 1},
+			hasPrivilegeOut: defaultHasPrivilegeOut(),
+		},
+		{
+			name:            "rejects deleting a SuperUser administrator",
+			input:           input{UserId: int(users[3].ID), AdminUserId: 888, AdminPrivilegeGroup: "SuperAdmin"},
+			expected:        expected{errorCode: http.StatusForbidden, privilegeCalls: 1},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
 		},
 		{

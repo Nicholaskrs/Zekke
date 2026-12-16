@@ -12,9 +12,11 @@ type PaginationMeta struct {
 	TotalRows int `json:"totalRows"`
 }
 
+// PaginateRequest is embedded in filter requests. limit is optional (DefaultLimit
+// when omitted) and may not exceed MaxLimit.
 type PaginateRequest struct {
-	Page  int `form:"page" binding:"required,min=1"`
-	Limit int `form:"limit" binding:"required,min=1,max=100"`
+	Page  int `json:"page" form:"page" binding:"required,min=1"`
+	Limit int `json:"limit" form:"limit" binding:"omitempty,min=1,max=20"`
 }
 
 func (p *PaginateRequest) GetLimit() int {

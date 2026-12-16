@@ -25,7 +25,7 @@ type PrivilegeGroupPrivilege struct {
 	Privilege          string `gorm:"column:privilege;type:varchar(255);uniqueIndex:idx_privilege_group_privilege"`
 }
 
-func (PrivilegeGroupPrivilege) PrivilegeGroupPrivilege() string {
+func (PrivilegeGroupPrivilege) TableName() string {
 	return "privilege_group_privileges"
 }
 

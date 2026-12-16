@@ -80,6 +80,11 @@ func (i *UserAdminServiceImpl) LoginUserAdmin(ctx context.Context, paramIn *Logi
 		resp.ErrorCode = getAdminGroupPrivilegeResp.ErrorCode
 		return resp
 	}
+	if getAdminGroupPrivilegeResp.AdminPrivilegeGroup == "" {
+		resp.ErrorMessage = "admin has no privilege group"
+		resp.ErrorCode = http.StatusForbidden
+		return resp
+	}
 
 	// Generate token.
 	token, err := i.generateToken(user.ID, user.Email, user.FullName, getAdminGroupPrivilegeResp.AdminPrivilegeGroup)
@@ -233,8 +238,25 @@ func (i *UserAdminServiceImpl) DeleteUser(ctx context.Context, paramIn *AdminDel
 		return resp
 	}
 
+	if paramIn.UserId == paramIn.AdminUserId {
+		resp.ErrorMessage = "cannot delete your own account"
+		resp.ErrorCode = http.StatusBadRequest
+		return resp
+	}
+
 	repo := i.UserStorage.NewUserRepositoryWrite(ctx)
 	defer repo.Rollback(ctx)
+
+	targetGroup, err := repo.GetAdminUserPrivilegeGroup(uint(paramIn.UserId))
+	if err != nil {
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "DeleteUser(): failed to get target privilege group")
+		return resp
+	}
+	if targetGroup == constants.SuperUserPrivilegeGroup {
+		resp.ErrorMessage = "cannot delete a SuperUser administrator"
+		resp.ErrorCode = http.StatusForbidden
+		return resp
+	}
 
 	if err := repo.DeleteUserByID(uint(paramIn.UserId)); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -708,7 +730,8 @@ func (i *UserAdminServiceImpl) GetActiveAdminSession(ctx context.Context, paramI
 	}
 
 	resp.Success = true
-	resp.IsActive = true
+	// An admin without a privilege group can do nothing, so treat them as inactive.
+	resp.IsActive = privilegeGroup != ""
 	resp.PrivilegeGroup = privilegeGroup
 	return resp
 }

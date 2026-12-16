@@ -38,7 +38,7 @@ func initSeeder(DB *gorm.DB, password string, log logger.Logger) (err error) {
 			"FilterPrivilege",
 		}
 
-		superUserGroup := "SuperUser"
+		superUserGroup := constants.SuperUserPrivilegeGroup
 		superUserUsername := "superuser"
 
 		for _, p := range privileges {
