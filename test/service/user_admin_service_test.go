@@ -1291,7 +1291,7 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 	tests := []testCase{
 		{
 			name:         "rejects an empty admin id",
-			input:        input{UserId: 0, OldPassword: "oldPass", NewPassword: "newPass"},
+			input:        input{UserId: 0, OldPassword: "oldPass", NewPassword: "newPass123"},
 			expected:     expected{errorCode: http.StatusBadRequest},
 			privilegeOut: defaultPrivilegeOut(),
 		},
@@ -1303,31 +1303,43 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 		},
 		{
 			name:         "rejects an empty old password",
-			input:        input{UserId: int(users[0].ID), OldPassword: "", NewPassword: "newPass"},
+			input:        input{UserId: int(users[0].ID), OldPassword: "", NewPassword: "newPass123"},
+			expected:     expected{errorCode: http.StatusBadRequest, validUserId: true},
+			privilegeOut: defaultPrivilegeOut(),
+		},
+		{
+			name:         "rejects a new password shorter than the minimum",
+			input:        input{UserId: int(users[0].ID), OldPassword: "oldPass", NewPassword: "short"},
+			expected:     expected{errorCode: http.StatusBadRequest, validUserId: true},
+			privilegeOut: defaultPrivilegeOut(),
+		},
+		{
+			name:         "rejects a new password equal to the old one",
+			input:        input{UserId: int(users[0].ID), OldPassword: "oldPass123", NewPassword: "oldPass123"},
 			expected:     expected{errorCode: http.StatusBadRequest, validUserId: true},
 			privilegeOut: defaultPrivilegeOut(),
 		},
 		{
 			name:         "rejects an unknown admin",
-			input:        input{UserId: 999999, OldPassword: "oldPass", NewPassword: "newPass"},
+			input:        input{UserId: 999999, OldPassword: "oldPass", NewPassword: "newPass123"},
 			expected:     expected{errorCode: http.StatusNotFound},
 			privilegeOut: defaultPrivilegeOut(),
 		},
 		{
 			name:         "rejects a soft deleted admin",
-			input:        input{UserId: int(users[3].ID), OldPassword: "oldPass", NewPassword: "newPass"},
+			input:        input{UserId: int(users[3].ID), OldPassword: "oldPass", NewPassword: "newPass123"},
 			expected:     expected{errorCode: http.StatusNotFound, validUserId: true},
 			privilegeOut: defaultPrivilegeOut(),
 		},
 		{
 			name:         "rejects a wrong old password",
-			input:        input{UserId: int(users[2].ID), OldPassword: "nope", NewPassword: "newPass"},
+			input:        input{UserId: int(users[2].ID), OldPassword: "nope", NewPassword: "newPass123"},
 			expected:     expected{errorCode: http.StatusBadRequest, validUserId: true},
 			privilegeOut: defaultPrivilegeOut(),
 		},
 		{
 			name:     "privilege lookup failure rolls back the password and token changes",
-			input:    input{UserId: int(users[1].ID), OldPassword: "oldPass", NewPassword: "newPass"},
+			input:    input{UserId: int(users[1].ID), OldPassword: "oldPass", NewPassword: "newPass123"},
 			expected: expected{errorCode: http.StatusInternalServerError, privilegeCalls: 1, validUserId: true},
 			privilegeOut: fixture.Modify(defaultPrivilegeOut, func(out *permissionSvc.GetAdminGroupPrivilegeOut) {
 				out.Success = false
@@ -1336,7 +1348,7 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 		},
 		{
 			name:         "changes the password and rotates refresh tokens",
-			input:        input{UserId: int(users[0].ID), OldPassword: "oldPass", NewPassword: "newPass"},
+			input:        input{UserId: int(users[0].ID), OldPassword: "oldPass", NewPassword: "newPass123"},
 			expected:     expected{success: true, privilegeCalls: 1, validUserId: true},
 			privilegeOut: defaultPrivilegeOut(),
 		},

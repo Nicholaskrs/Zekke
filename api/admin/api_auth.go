@@ -1,8 +1,8 @@
 package api
 
 type AuthReq struct {
-	Username string `json:"username" binding:"required,ascii"`
-	Password string `json:"password" binding:"required,ascii"`
+	Username string `json:"username" binding:"required,ascii,max=255"`
+	Password string `json:"password" binding:"required,ascii,max=128"`
 }
 
 type AuthResp struct {
@@ -20,8 +20,8 @@ type RefreshResp struct {
 }
 
 type ChangePasswordReq struct {
-	OldPassword string `json:"old_password"`
-	NewPassword string `json:"new_password"`
+	OldPassword string `json:"old_password" binding:"required,max=128"`
+	NewPassword string `json:"new_password" binding:"required,ascii,min=8,max=128"`
 }
 
 type ChangePasswordResp struct {
@@ -30,11 +30,11 @@ type ChangePasswordResp struct {
 }
 
 type RegisterNewAdminReq struct {
-	Username       string `json:"username" binding:"required,ascii"`
-	Password       string `json:"password" binding:"required,ascii"`
-	Email          string `json:"email" binding:"required,email"`
-	FullName       string `json:"full_name" binding:"required,ascii"`
-	PrivilegeGroup string `json:"privilege_group" binding:"required,ascii"`
+	Username       string `json:"username" binding:"required,ascii,max=255"`
+	Password       string `json:"password" binding:"required,ascii,min=8,max=128"`
+	Email          string `json:"email" binding:"required,email,max=255"`
+	FullName       string `json:"full_name" binding:"required,ascii,max=255"`
+	PrivilegeGroup string `json:"privilege_group" binding:"required,ascii,max=255"`
 }
 
 type RegisterNewAdminResp struct {

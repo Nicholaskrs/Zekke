@@ -19,10 +19,12 @@ func ValidationMessage(tag string, param string) string {
 		return "The field is required"
 	case "email":
 		return "Invalid email"
+	case "ascii":
+		return "The value must contain only ASCII characters"
 	case "min":
-		return "The value below the limit"
+		return fmt.Sprintf("The value must be at least %s", param)
 	case "max":
-		return "The value exceeded the limit"
+		return fmt.Sprintf("The value must be at most %s", param)
 	case "lte":
 		return fmt.Sprintf("The value must be less than equal %s", param)
 	case "gte":
@@ -31,7 +33,7 @@ func ValidationMessage(tag string, param string) string {
 		values := strings.ReplaceAll(param, " ", "', '")
 		return fmt.Sprintf("The value must be one of ['%s']", values)
 	}
-	return ""
+	return "The value is invalid"
 }
 
 func SetValidationMessage(ve validator.ValidationErrors, data interface{}) []ValidationError {

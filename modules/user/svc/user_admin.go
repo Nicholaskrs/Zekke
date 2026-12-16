@@ -391,6 +391,18 @@ func (i *UserAdminServiceImpl) ChangeAdminPassword(ctx context.Context, paramIn 
 		return resp
 	}
 
+	if msg := helpers.ValidatePassword(paramIn.NewPassword); msg != "" {
+		resp.ErrorMessage = msg
+		resp.ErrorCode = http.StatusBadRequest
+		return resp
+	}
+
+	if paramIn.NewPassword == paramIn.OldPassword {
+		resp.ErrorMessage = "new password must differ from the old password"
+		resp.ErrorCode = http.StatusBadRequest
+		return resp
+	}
+
 	repo := i.UserStorage.NewUserRepositoryWrite(ctx)
 	defer repo.Rollback(ctx)
 
@@ -489,7 +501,6 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 	resp := &RegisterNewAdminOut{}
 
 	paramIn.Email = strings.TrimSpace(paramIn.Email)
-	paramIn.Password = strings.TrimSpace(paramIn.Password)
 	paramIn.Username = strings.TrimSpace(paramIn.Username)
 	paramIn.PrivilegeGroup = strings.TrimSpace(paramIn.PrivilegeGroup)
 	paramIn.FullName = strings.TrimSpace(paramIn.FullName)
@@ -515,6 +526,12 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 
 	if paramIn.Password == "" {
 		resp.ErrorMessage = "Password empty"
+		resp.ErrorCode = http.StatusBadRequest
+		return resp
+	}
+
+	if msg := helpers.ValidatePassword(paramIn.Password); msg != "" {
+		resp.ErrorMessage = msg
 		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}

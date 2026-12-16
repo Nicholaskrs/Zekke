@@ -177,6 +177,12 @@ func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn)
 		return resp
 	}
 
+	if msg := helpers.ValidatePassword(paramIn.Password); msg != "" {
+		resp.ErrorMessage = msg
+		resp.ErrorCode = http.StatusBadRequest
+		return resp
+	}
+
 	// Encrypt the password.
 	hashedPassword, err := helpers.HashPassword(paramIn.Password)
 	if err != nil {
