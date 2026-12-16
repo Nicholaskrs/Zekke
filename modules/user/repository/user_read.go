@@ -138,14 +138,3 @@ func (r *UserRepositoryRead) CheckRoleExists(role string) (bool, error) {
 	}
 	return count > 0, nil
 }
-
-func (r *UserRepositoryRead) GetAdminUserPrivilegeGroup(userId uint) (string, error) {
-	var privilegeGroup string
-	if err := r.transaction.Model(&model.UserPrivilegeGroup{}).
-		Where("user_id = ?", userId).
-		Select("privilege_group_code").
-		Scan(&privilegeGroup).Error; err != nil {
-		return "", helpers.Wrap(err)
-	}
-	return privilegeGroup, nil
-}

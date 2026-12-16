@@ -62,19 +62,6 @@ func (w *UserRepositoryWrite) DeleteUserByID(id uint) error {
 	return w.RevokeRefreshTokenByUserID(id)
 }
 
-// UpsertUserPrivilegeGroup assigns a privilege group to a user, replacing any previous one.
-func (w *UserRepositoryWrite) UpsertUserPrivilegeGroup(userID uint, privilegeGroupCode string) error {
-	if err := w.transaction.
-		Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "user_id"}},
-			DoUpdates: clause.AssignmentColumns([]string{"privilege_group_code"}),
-		}).
-		Create(&model.UserPrivilegeGroup{UserID: userID, PrivilegeGroupCode: privilegeGroupCode}).Error; err != nil {
-		return helpers.Wrap(err)
-	}
-	return nil
-}
-
 // CreateFcmToken stores a user's FCM token; storing a token the user already has is a no-op.
 func (w *UserRepositoryWrite) CreateFcmToken(param *model.FcmToken) error {
 	if err := w.transaction.Clauses(clause.OnConflict{DoNothing: true}).Create(param).Error; err != nil {

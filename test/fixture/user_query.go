@@ -99,23 +99,3 @@ func (q *UserQuery) FindByUsername(username string) *model.User {
 	}
 	return &user
 }
-
-// FindUserPrivilegeGroup returns the user's privilege group assignment, or nil.
-func (q *UserQuery) FindUserPrivilegeGroup(userID uint) *model.UserPrivilegeGroup {
-	var groups []model.UserPrivilegeGroup
-	if err := q.db.Where("user_id = ?", userID).Find(&groups).Error; err != nil {
-		q.t.Fatal(err)
-	}
-	if len(groups) == 0 {
-		return nil
-	}
-	return &groups[0]
-}
-
-func (q *UserQuery) CountUserPrivilegeGroups() int64 {
-	var count int64
-	if err := q.db.Model(&model.UserPrivilegeGroup{}).Count(&count).Error; err != nil {
-		q.t.Fatal(err)
-	}
-	return count
-}

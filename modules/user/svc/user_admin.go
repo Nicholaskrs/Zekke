@@ -11,7 +11,6 @@ import (
 	"template-go/base/helpers"
 	"template-go/core/telemetry/logger"
 	"template-go/data/model"
-	permissionConst "template-go/modules/permission/permission"
 	permissionSvc "template-go/modules/permission/svc"
 	"template-go/modules/user/permission"
 	userRepo "template-go/modules/user/repository"
@@ -244,19 +243,24 @@ func (i *UserAdminServiceImpl) DeleteUser(ctx context.Context, paramIn *AdminDel
 		return resp
 	}
 
-	repo := i.UserStorage.NewUserRepositoryWrite(ctx)
-	defer repo.Rollback(ctx)
-
-	targetGroup, err := repo.GetAdminUserPrivilegeGroup(uint(paramIn.UserId))
-	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "DeleteUser(): failed to get target privilege group")
+	groupOut := i.PermissionAdminService.GetAdminGroupPrivilege(ctx, &permissionSvc.GetAdminGroupPrivilegeIn{
+		Trace:       paramIn.Trace,
+		UserAdminId: paramIn.UserId,
+	})
+	if !groupOut.Success {
+		resp.ErrorMessage = groupOut.ErrorMessage
+		resp.ErrorCode = groupOut.ErrorCode
 		return resp
 	}
+	targetGroup := groupOut.AdminPrivilegeGroup
 	if targetGroup == constants.SuperUserPrivilegeGroup {
 		resp.ErrorMessage = "cannot delete a SuperUser administrator"
 		resp.ErrorCode = http.StatusForbidden
 		return resp
 	}
+
+	repo := i.UserStorage.NewUserRepositoryWrite(ctx)
+	defer repo.Rollback(ctx)
 
 	if err := repo.DeleteUserByID(uint(paramIn.UserId)); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -344,11 +348,16 @@ func (i *UserAdminServiceImpl) Refresh(ctx context.Context, paramIn *AdminRefres
 		return resp
 	}
 
-	privilegeGroup, err := repo.GetAdminUserPrivilegeGroup(user.ID)
-	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to use get privilege group")
+	groupOut := i.PermissionAdminService.GetAdminGroupPrivilege(ctx, &permissionSvc.GetAdminGroupPrivilegeIn{
+		Trace:       paramIn.Trace,
+		UserAdminId: int(user.ID),
+	})
+	if !groupOut.Success {
+		resp.ErrorMessage = groupOut.ErrorMessage
+		resp.ErrorCode = groupOut.ErrorCode
 		return resp
 	}
+	privilegeGroup := groupOut.AdminPrivilegeGroup
 
 	token, err := i.generateToken(user.ID, user.Email, user.FullName, privilegeGroup)
 	if err != nil {
@@ -611,25 +620,6 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 		return resp
 	}
 
-	// Registering an admin also assigns their privilege group, so the caller needs the
-	// privilege to assign groups as well.
-	canAssignOut := i.PermissionAdminService.HasPrivilege(ctx, &permissionSvc.HasPrivilegeIn{
-		Trace:          paramIn.Trace,
-		PrivilegeGroup: paramIn.AdminPrivilegeGroup,
-		Privilege:      permissionConst.PVChangeAdminPrivilegeRole,
-	})
-	if !canAssignOut.Success {
-		i.Logger.Error(paramIn.Trace).Msg("RegisterNewAdmin(): check assign privilege failed")
-		resp.ErrorMessage = canAssignOut.ErrorMessage
-		resp.ErrorCode = canAssignOut.ErrorCode
-		return resp
-	}
-	if !canAssignOut.IsAllowed {
-		resp.ErrorMessage = "User has no privilege"
-		resp.ErrorCode = http.StatusForbidden
-		return resp
-	}
-
 	repo := i.UserStorage.NewUserRepositoryWrite(ctx)
 	defer repo.Rollback(ctx)
 
@@ -681,10 +671,18 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 		return resp
 	}
 
-	// Assign the group in the same transaction, so the user and the assignment are
-	// committed or rolled back together.
-	if err := repo.UpsertUserPrivilegeGroup(newAdminId, paramIn.PrivilegeGroup); err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "RegisterNewAdmin(): assign privilege group failed")
+	// The permission module owns the group assignment (and checks the caller may
+	// assign groups). The user is committed only if the assignment succeeds.
+	assignOut := i.PermissionAdminService.ChangeAdminPrivilegeRole(ctx, &permissionSvc.ChangeAdminPrivilegeRoleIn{
+		Trace:               paramIn.Trace,
+		UserAdminId:         paramIn.UserAdminId,
+		AdminPrivilegeGroup: paramIn.AdminPrivilegeGroup,
+		TargetUserID:        int(newAdminId),
+		NewPrivilegeGroup:   paramIn.PrivilegeGroup,
+	})
+	if !assignOut.Success {
+		resp.ErrorMessage = assignOut.ErrorMessage
+		resp.ErrorCode = assignOut.ErrorCode
 		return resp
 	}
 
@@ -723,11 +721,16 @@ func (i *UserAdminServiceImpl) GetActiveAdminSession(ctx context.Context, paramI
 		return resp
 	}
 
-	privilegeGroup, err := repo.GetAdminUserPrivilegeGroup(user.ID)
-	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "GetActiveAdminSession(): get privilege group failed")
+	groupOut := i.PermissionAdminService.GetAdminGroupPrivilege(ctx, &permissionSvc.GetAdminGroupPrivilegeIn{
+		Trace:       paramIn.Trace,
+		UserAdminId: int(user.ID),
+	})
+	if !groupOut.Success {
+		resp.ErrorMessage = groupOut.ErrorMessage
+		resp.ErrorCode = groupOut.ErrorCode
 		return resp
 	}
+	privilegeGroup := groupOut.AdminPrivilegeGroup
 
 	resp.Success = true
 	// An admin without a privilege group can do nothing, so treat them as inactive.
