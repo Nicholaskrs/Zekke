@@ -890,3 +890,43 @@ func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
 		})
 	}
 }
+
+// A privilege granted through AssignPrivilegeToGroup must be visible to the very next
+// HasPrivilege call, even when the cache was already warm.
+func TestPermissionAdminService_AssignPrivilegeToGroup_InvalidatesCache(t *testing.T) {
+	f := fixture.NewPermissionFixture(t)
+	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
+		{Code: "Admin", Description: "Permission administrator"},
+		{Code: "TargetGroup", Description: "Gets a new privilege"},
+	})
+	f.SeedPrivilegeGroupPrivilege(t, fixture.PrivilegeGroupPrivilegeRow{
+		PrivilegeGroupCode: "Admin",
+		Privilege:          permission.PVAssignPrivilegeToGroup,
+	})
+	ctx := context.Background()
+
+	check := func() bool {
+		t.Helper()
+		out := f.Service.HasPrivilege(ctx, &permissionSvc.HasPrivilegeIn{
+			Trace:          fixture.TestTrace(),
+			PrivilegeGroup: "TargetGroup",
+			Privilege:      permission.PVFilterPrivilege,
+		})
+		assertTrue(t, "HasPrivilege() success", out.Success)
+		return out.IsAllowed
+	}
+
+	// Warm the cache with the "not allowed" answer.
+	assertEqual(t, "allowed before assignment", false, check())
+
+	out := f.Service.AssignPrivilegeToGroup(ctx, &permissionSvc.AssignPrivilegeToGroupIn{
+		Trace:                fixture.TestTrace(),
+		UserAdminId:          1,
+		AdminPrivilegeGroup:  "Admin",
+		TargetPrivilegeGroup: "TargetGroup",
+		PrivilegeCode:        permission.PVFilterPrivilege,
+	})
+	assertTrue(t, "AssignPrivilegeToGroup() success", out.Success)
+
+	assertEqual(t, "allowed right after assignment", true, check())
+}
