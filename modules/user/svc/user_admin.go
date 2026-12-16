@@ -73,7 +73,7 @@ func (i *UserAdminServiceImpl) LoginUserAdmin(ctx context.Context, paramIn *Logi
 		Trace:       paramIn.Trace,
 		UserAdminId: int(user.ID),
 	})
-	if !getAdminGroupPrivilegeResp.Success {
+	if getAdminGroupPrivilegeResp.Success == false {
 		i.Logger.Error(paramIn.Trace).Msg("LoginUserAdmin(): get admin privilege failed")
 		resp.ErrorMessage = getAdminGroupPrivilegeResp.ErrorMessage
 		resp.ErrorCode = getAdminGroupPrivilegeResp.ErrorCode
@@ -160,14 +160,14 @@ func (i *UserAdminServiceImpl) FilterUser(ctx context.Context, paramIn *AdminFil
 		Privilege:      permission.PVFilterUser,
 	})
 
-	if !hasPrivilegeOut.Success {
+	if hasPrivilegeOut.Success == false {
 		i.Logger.Error(paramIn.Trace).Msg("FilterUser(): failed to check user privilege")
 		resp.ErrorMessage = hasPrivilegeOut.ErrorMessage
 		resp.ErrorCode = hasPrivilegeOut.ErrorCode
 		return resp
 	}
 
-	if !hasPrivilegeOut.IsAllowed {
+	if hasPrivilegeOut.IsAllowed == false {
 		resp.ErrorMessage = "User has no privilege"
 		resp.ErrorCode = http.StatusForbidden
 		return resp
@@ -472,7 +472,7 @@ func (i *UserAdminServiceImpl) ChangeAdminPassword(ctx context.Context, paramIn 
 		Trace:       paramIn.Trace,
 		UserAdminId: int(user.ID),
 	})
-	if !getAdminGroupPrivilegeResp.Success {
+	if getAdminGroupPrivilegeResp.Success == false {
 		i.Logger.Error(paramIn.Trace).Msg("ChangeAdminPassword(): get admin privilege failed")
 		resp.ErrorMessage = getAdminGroupPrivilegeResp.ErrorMessage
 		resp.ErrorCode = getAdminGroupPrivilegeResp.ErrorCode
@@ -591,13 +591,13 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 		AdminPrivilegeGroup: paramIn.AdminPrivilegeGroup,
 		PrivilegeGroup:      paramIn.PrivilegeGroup,
 	})
-	if !getAdminGroupPrivilegeResp.Success {
+	if getAdminGroupPrivilegeResp.Success == false {
 		i.Logger.Error(paramIn.Trace).Msg("RegisterNewAdmin(): get admin privilege failed")
 		resp.ErrorMessage = getAdminGroupPrivilegeResp.ErrorMessage
 		resp.ErrorCode = getAdminGroupPrivilegeResp.ErrorCode
 		return resp
 	}
-	if !getAdminGroupPrivilegeResp.IsExists {
+	if getAdminGroupPrivilegeResp.IsExists == false {
 		resp.ErrorMessage = "PrivilegeGroup doesn't exists"
 		resp.ErrorCode = http.StatusBadRequest
 		return resp
@@ -608,13 +608,13 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 		PrivilegeGroup: paramIn.AdminPrivilegeGroup,
 		Privilege:      permission.PVRegisterAdminUser,
 	})
-	if !hasPrivilegeOut.Success {
+	if hasPrivilegeOut.Success == false {
 		i.Logger.Error(paramIn.Trace).Msg("RegisterNewAdmin(): check admin privilege failed")
 		resp.ErrorMessage = hasPrivilegeOut.ErrorMessage
 		resp.ErrorCode = hasPrivilegeOut.ErrorCode
 		return resp
 	}
-	if !hasPrivilegeOut.IsAllowed {
+	if hasPrivilegeOut.IsAllowed == false {
 		resp.ErrorMessage = "User has no privilege"
 		resp.ErrorCode = http.StatusForbidden
 		return resp

@@ -74,7 +74,7 @@ func (i *PermissionAdminServiceImpl) ChangeAdminPrivilegeRole(ctx context.Contex
 		return resp
 	}
 
-	if !isAllowed {
+	if isAllowed == false {
 		resp.ErrorMessage = "User has no permission"
 		resp.ErrorCode = http.StatusForbidden
 		return resp
@@ -141,7 +141,7 @@ func (i *PermissionAdminServiceImpl) InsertNewPrivilegeGroup(ctx context.Context
 		return resp
 	}
 
-	if !isAllowed {
+	if isAllowed == false {
 		resp.ErrorMessage = "User has no permission"
 		resp.ErrorCode = http.StatusForbidden
 		return resp
@@ -212,7 +212,7 @@ func (i *PermissionAdminServiceImpl) AssignPrivilegeToGroup(ctx context.Context,
 		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "AssignPrivilegeToGroup(): fail to get check permission")
 		return resp
 	}
-	if !allowed {
+	if allowed == false {
 		resp.ErrorMessage = "Admin has no permission"
 		resp.ErrorCode = http.StatusForbidden
 		return resp
@@ -347,7 +347,7 @@ func (i *PermissionAdminServiceImpl) CheckAdminGroupPrivilegeExists(ctx context.
 		return resp
 	}
 
-	if !isAllowed {
+	if isAllowed == false {
 		resp.ErrorMessage = "User has no permission"
 		resp.ErrorCode = http.StatusForbidden
 		return resp
@@ -399,7 +399,7 @@ func (i *PermissionAdminServiceImpl) FilterPrivilegeGroup(ctx context.Context, p
 		return resp
 	}
 
-	if !isAllowed {
+	if isAllowed == false {
 		resp.ErrorMessage = "User has no permission"
 		resp.ErrorCode = http.StatusForbidden
 		return resp
@@ -513,7 +513,7 @@ func (i *PermissionAdminServiceImpl) FilterPrivilegeGroupPrivileges(
 		return resp
 	}
 
-	if !isAllowed {
+	if isAllowed == false {
 		resp.ErrorMessage = "User has no permission"
 		resp.ErrorCode = http.StatusForbidden
 		return resp

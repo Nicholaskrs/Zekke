@@ -116,7 +116,7 @@ func (r *UserRepositoryRead) applyFilterUser(filterUser FilterUser, query *gorm.
 		query = query.Where("role = ?", filterUser.Role)
 	}
 
-	if !filterUser.IsDeleted {
+	if filterUser.IsDeleted == false {
 		query = query.Where("deleted_at IS NULL")
 	}
 	return query

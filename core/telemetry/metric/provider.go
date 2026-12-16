@@ -18,7 +18,7 @@ import (
 // Init sets up the MeterProvider with a Prometheus exporter.
 // Returns an http.Handler to mount at /metrics, or nil if disabled.
 func Init(ctx context.Context, config config.Config) (http.Handler, error) {
-	if !config.OpenTelemetryMetricsEnabled {
+	if config.OpenTelemetryMetricsEnabled == false {
 		return nil, nil
 	}
 

@@ -34,13 +34,13 @@ type LogTrace struct {
 
 func GetLogTrace(c *gin.Context) *LogTrace {
 	val, ok := c.Get(traceKey)
-	if !ok {
+	if ok == false {
 		// Don't induce panic as much as possible, return an empty struct.
 		return &LogTrace{TraceId: "NO_TRACE_ID_FOUND"}
 	}
 
 	ret, ok := val.(*LogTrace)
-	if !ok {
+	if ok == false {
 		return &LogTrace{TraceId: "INVALID_TRACE_TYPE"}
 	}
 	return ret
