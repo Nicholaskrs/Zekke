@@ -13,5 +13,5 @@ type FilterUserResp struct {
 }
 
 type DeleteUserReq struct {
-	UserId int `json:"user_id"`
+	UserId int `json:"user_id" binding:"required,min=1"`
 }

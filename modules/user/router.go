@@ -6,12 +6,18 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func SetRouterAuthorize(masterGroup *gin.RouterGroup, userService userSvc.UserService) *gin.RouterGroup {
+// SetRouterAuthorize registers the unauthenticated credential routes. credentialGuards
+// (e.g. a rate limiter) run before login and refresh.
+func SetRouterAuthorize(masterGroup *gin.RouterGroup, userService userSvc.UserService, credentialGuards ...gin.HandlerFunc) *gin.RouterGroup {
 	handler := NewUserHandler(userService)
 	group := masterGroup.Group("/auth")
 	{
-		group.POST("/login", handler.Login)
+		group.POST("/login", append(credentialGuards, handler.Login)...)
 	}
+
+	// Refresh is authenticated by the refresh token itself, so it must stay reachable
+	// after the access token has expired.
+	masterGroup.POST("/user/refresh", append(credentialGuards, handler.Refresh)...)
 
 	return group
 }
@@ -30,7 +36,6 @@ func SetRouterAuthenticated(masterGroup *gin.RouterGroup, userService userSvc.Us
 	handler := NewUserHandler(userService)
 	group := masterGroup.Group("/user")
 	{
-		group.POST("/refresh", handler.Refresh)
 		group.GET("/profile", handler.GetUserProfile)
 		group.POST("/fcm-token/insert", handler.InsertFcmToken)
 		group.POST("/fcm-token/delete", handler.DeleteFcmToken)
@@ -40,29 +45,35 @@ func SetRouterAuthenticated(masterGroup *gin.RouterGroup, userService userSvc.Us
 	return group
 }
 
-func SetRouterAuthorizeAdmin(masterGroup *gin.RouterGroup, userAdminService userSvc.UserAdminService) *gin.RouterGroup {
+// SetRouterAuthorizeAdmin registers the unauthenticated admin credential routes.
+// credentialGuards (e.g. a rate limiter) run before login and refresh.
+func SetRouterAuthorizeAdmin(masterGroup *gin.RouterGroup, userAdminService userSvc.UserAdminService, credentialGuards ...gin.HandlerFunc) *gin.RouterGroup {
 	handler := NewUserAdminHandler(userAdminService)
 	group := masterGroup.Group("/auth")
 	{
-		group.POST("/login", handler.Login)
+		group.POST("/login", append(credentialGuards, handler.Login)...)
 	}
+
+	// Refresh is authenticated by the refresh token itself, so it must stay reachable
+	// after the access token has expired.
+	masterGroup.POST("/user/refresh", append(credentialGuards, handler.Refresh)...)
 
 	return group
 }
 
-func SetRouterAuthenticatedAdmin(masterGroup *gin.RouterGroup, userAdminService userSvc.UserAdminService) *gin.RouterGroup {
+// SetRouterAuthenticatedAdmin registers the admin user routes. privilegedGuards
+// (e.g. middleware.RequireActiveAdmin) run before the routes that change other
+// accounts.
+func SetRouterAuthenticatedAdmin(masterGroup *gin.RouterGroup, userAdminService userSvc.UserAdminService, privilegedGuards ...gin.HandlerFunc) *gin.RouterGroup {
 	handler := NewUserAdminHandler(userAdminService)
 	group := masterGroup.Group("/user")
 	{
-
 		group.POST("/filter", handler.FilterUser)
-		group.DELETE("/user", handler.DeleteUser)
-		group.POST("/refresh", handler.Refresh)
 		group.POST("/change-password", handler.ChangePassword)
-		group.POST("/register", handler.RegisterNewAdmin)
 
+		privileged := group.Group("", privilegedGuards...)
+		privileged.DELETE("/user", handler.DeleteUser)
+		privileged.POST("/register", handler.RegisterNewAdmin)
 	}
-
 	return group
-
 }

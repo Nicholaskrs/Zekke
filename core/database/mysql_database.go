@@ -2,12 +2,15 @@ package database
 
 import (
 	"fmt"
+	"net"
 	customLog "template-go/core/telemetry/logger"
 	"template-go/data/model"
 	"template-go/util/config"
 	"template-go/util/logtrace"
 	"time"
+	_ "time/tzdata" // DB_TIMEZONE must load even on images without tzdata
 
+	mysqlDriver "github.com/go-sql-driver/mysql"
 	"github.com/google/uuid"
 
 	"gorm.io/driver/mysql"
@@ -28,15 +31,25 @@ func (*MysqlDatabase) SetupModels(log customLog.Logger, config *config.Config) *
 		TraceId: uuid.New().String(),
 	}
 
-	// MySQL DSN format — NOT the same syntax as Postgres.
-	connName := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?parseTime=true&loc=%s",
-		config.DbUser,
-		config.DbPassword,
-		config.DbHost,
-		config.DbPort,
-		config.DbName,
-		config.DbTimezone, // e.g. "Local" or "Asia%2FJakarta" if it contains a slash
-	)
+	loc, err := time.LoadLocation(config.DbTimezone)
+	if err != nil {
+		log.FatalErr(trace, err).Msg("invalid DB_TIMEZONE")
+		panic("invalid DB_TIMEZONE")
+	}
+
+	// Build the DSN with the driver's formatter so the password and the timezone
+	// (e.g. "Asia/Jakarta", which contains a slash) are escaped correctly.
+	dsn := mysqlDriver.Config{
+		User:                 config.DbUser,
+		Passwd:               config.DbPassword,
+		Net:                  "tcp",
+		Addr:                 net.JoinHostPort(config.DbHost, config.DbPort),
+		DBName:               config.DbName,
+		ParseTime:            true,
+		Loc:                  loc,
+		AllowNativePasswords: true,
+	}
+	connName := dsn.FormatDSN()
 
 	gormConfig := &gorm.Config{
 		SkipDefaultTransaction: true,

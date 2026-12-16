@@ -128,7 +128,7 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			if tt.cancelCtx {
+			if tt.cancelCtx == true {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
@@ -148,7 +148,7 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 			assertEqual(t, "ChangeAdminPrivilegeRole() error message", tt.expected.errorMessage, got.ErrorMessage)
 
 			latestUserPrivilegeGroups := f.Query.GetAllUserPrivilegeGroup()
-			if tt.expected.success {
+			if tt.expected.success == true {
 				initUserPrivilegeGroups[uint(tt.input.TargetUserID)] = &model.UserPrivilegeGroup{
 					UserID:             uint(tt.input.TargetUserID),
 					PrivilegeGroupCode: tt.input.NewPrivilegeGroup,
@@ -227,6 +227,11 @@ func TestPermissionAdminService_InsertNewPrivilegeGroup(t *testing.T) {
 			expected: expected{success: true, inserted: map[string]string{"NewGroup": "A brand new group"}},
 		},
 		{
+			name:     "rejects an existing privilege group",
+			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", PrivilegeGroup: "NewGroup", Description: "Again"},
+			expected: expected{errorCode: http.StatusConflict, errorMessage: "PrivilegeGroup already exists"},
+		},
+		{
 			name:      "rejects, Context cancelled",
 			input:     input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", PrivilegeGroup: "CancelledGroup", Description: "A group"},
 			expected:  expected{errorCode: 499, errorMessage: "request canceled"},
@@ -237,7 +242,7 @@ func TestPermissionAdminService_InsertNewPrivilegeGroup(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			if tt.cancelCtx {
+			if tt.cancelCtx == true {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
@@ -305,6 +310,9 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 		PrivilegeGroupCode: "Admin",
 		Privilege:          permission.PVAssignPrivilegeToGroup,
 	})
+	// Assignable privileges.
+	f.SeedPrivilege(t, "ViewReports")
+	f.SeedPrivilege(t, "Priv6")
 
 	tests := []testCase{
 		{
@@ -338,14 +346,19 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 			expected: expected{errorCode: http.StatusBadRequest, errorMessage: "PrivilegeGroup doesn't exist"},
 		},
 		{
+			name:     "rejects a privilege that doesn't exist",
+			input:    input{AdminPrivilegeGroup: "Admin", UserAdminId: 10, PrivilegeCode: "Ghost", TargetPrivilegeGroup: "TargetGroup"},
+			expected: expected{errorCode: http.StatusBadRequest, errorMessage: "Privilege doesn't exist"},
+		},
+		{
 			name:     "assigns a privilege to an existing group",
 			input:    input{AdminPrivilegeGroup: "Admin", UserAdminId: 10, PrivilegeCode: "ViewReports", TargetPrivilegeGroup: "TargetGroup"},
 			expected: expected{success: true, inserted: []string{"TargetGroup|ViewReports"}},
 		},
 		{
-			name:     "assigning the same privilege twice adds another row",
+			name:     "rejects assigning the same privilege twice",
 			input:    input{AdminPrivilegeGroup: "Admin", UserAdminId: 10, PrivilegeCode: "ViewReports", TargetPrivilegeGroup: "TargetGroup"},
-			expected: expected{success: true, inserted: []string{"TargetGroup|ViewReports"}},
+			expected: expected{errorCode: http.StatusConflict, errorMessage: "Privilege is already assigned to the group"},
 		},
 		{
 			name:      "rejects, Context cancelled",
@@ -358,7 +371,7 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			if tt.cancelCtx {
+			if tt.cancelCtx == true {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
@@ -459,7 +472,7 @@ func TestPermissionAdminService_HasPrivilege(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			if tt.cancelCtx {
+			if tt.cancelCtx == true {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
@@ -539,7 +552,7 @@ func TestPermissionAdminService_GetAdminGroupPrivilege(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			if tt.cancelCtx {
+			if tt.cancelCtx == true {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
@@ -567,6 +580,7 @@ func TestPermissionAdminService_GetAdminGroupPrivilege(t *testing.T) {
 func TestPermissionAdminService_CheckAdminGroupPrivilegeExists(t *testing.T) {
 	type input struct {
 		AdminPrivilegeGroup string
+		PrivilegeGroup      string
 	}
 	type expected struct {
 		success      bool
@@ -600,22 +614,32 @@ func TestPermissionAdminService_CheckAdminGroupPrivilegeExists(t *testing.T) {
 	tests := []testCase{
 		{
 			name:     "rejects empty AdminPrivilegeGroup",
-			input:    input{AdminPrivilegeGroup: ""},
+			input:    input{AdminPrivilegeGroup: "", PrivilegeGroup: "Admin"},
 			expected: expected{errorCode: http.StatusBadRequest, errorMessage: "AdminPrivilegeGroup Empty"},
 		},
 		{
+			name:     "rejects empty PrivilegeGroup",
+			input:    input{AdminPrivilegeGroup: "Admin", PrivilegeGroup: ""},
+			expected: expected{errorCode: http.StatusBadRequest, errorMessage: "PrivilegeGroup Empty"},
+		},
+		{
 			name:     "forbids an admin group without the permission",
-			input:    input{AdminPrivilegeGroup: "Denied"},
+			input:    input{AdminPrivilegeGroup: "Denied", PrivilegeGroup: "Admin"},
 			expected: expected{errorCode: http.StatusForbidden, errorMessage: "User has no permission"},
 		},
 		{
-			name:     "confirms the admin's own group exists",
-			input:    input{AdminPrivilegeGroup: "Admin"},
+			name:     "checks the target group, not the caller's group",
+			input:    input{AdminPrivilegeGroup: "Admin", PrivilegeGroup: "Denied"},
 			expected: expected{success: true, isExists: true},
 		},
 		{
+			name:     "reports a missing target group",
+			input:    input{AdminPrivilegeGroup: "Admin", PrivilegeGroup: "Missing"},
+			expected: expected{success: true, isExists: false},
+		},
+		{
 			name:      "rejects, Context cancelled",
-			input:     input{AdminPrivilegeGroup: "Admin"},
+			input:     input{AdminPrivilegeGroup: "Admin", PrivilegeGroup: "Denied"},
 			expected:  expected{errorCode: 499, errorMessage: "request canceled"},
 			cancelCtx: true,
 		},
@@ -624,7 +648,7 @@ func TestPermissionAdminService_CheckAdminGroupPrivilegeExists(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			if tt.cancelCtx {
+			if tt.cancelCtx == true {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
@@ -637,6 +661,7 @@ func TestPermissionAdminService_CheckAdminGroupPrivilegeExists(t *testing.T) {
 			got := f.Service.CheckAdminGroupPrivilegeExists(ctx, &permissionSvc.CheckAdminGroupPrivilegeExistsIn{
 				Trace:               fixture.TestTrace(),
 				AdminPrivilegeGroup: tt.input.AdminPrivilegeGroup,
+				PrivilegeGroup:      tt.input.PrivilegeGroup,
 			})
 			assertEqual(t, "CheckAdminGroupPrivilegeExists() success", tt.expected.success, got.Success)
 			assertEqual(t, "CheckAdminGroupPrivilegeExists() error code", tt.expected.errorCode, got.ErrorCode)
@@ -852,7 +877,7 @@ func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			if tt.cancelCtx {
+			if tt.cancelCtx == true {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
@@ -877,4 +902,45 @@ func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A privilege granted through AssignPrivilegeToGroup must be visible to the very next
+// HasPrivilege call, even when the cache was already warm.
+func TestPermissionAdminService_AssignPrivilegeToGroup_InvalidatesCache(t *testing.T) {
+	f := fixture.NewPermissionFixture(t)
+	f.SeedPrivilegeGroups(t, []fixture.PrivilegeGroupRow{
+		{Code: "Admin", Description: "Permission administrator"},
+		{Code: "TargetGroup", Description: "Gets a new privilege"},
+	})
+	f.SeedPrivilegeGroupPrivilege(t, fixture.PrivilegeGroupPrivilegeRow{
+		PrivilegeGroupCode: "Admin",
+		Privilege:          permission.PVAssignPrivilegeToGroup,
+	})
+	f.SeedPrivilege(t, permission.PVFilterPrivilege)
+	ctx := context.Background()
+
+	check := func() bool {
+		t.Helper()
+		out := f.Service.HasPrivilege(ctx, &permissionSvc.HasPrivilegeIn{
+			Trace:          fixture.TestTrace(),
+			PrivilegeGroup: "TargetGroup",
+			Privilege:      permission.PVFilterPrivilege,
+		})
+		assertTrue(t, "HasPrivilege() success", out.Success)
+		return out.IsAllowed
+	}
+
+	// Warm the cache with the "not allowed" answer.
+	assertEqual(t, "allowed before assignment", false, check())
+
+	out := f.Service.AssignPrivilegeToGroup(ctx, &permissionSvc.AssignPrivilegeToGroupIn{
+		Trace:                fixture.TestTrace(),
+		UserAdminId:          1,
+		AdminPrivilegeGroup:  "Admin",
+		TargetPrivilegeGroup: "TargetGroup",
+		PrivilegeCode:        permission.PVFilterPrivilege,
+	})
+	assertTrue(t, "AssignPrivilegeToGroup() success", out.Success)
+
+	assertEqual(t, "allowed right after assignment", true, check())
 }

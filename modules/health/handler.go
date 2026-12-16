@@ -9,7 +9,6 @@ import (
 	"template-go/util/logtrace"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
 type HealthCheckHandler struct {
@@ -30,18 +29,13 @@ func (handler *HealthCheckHandler) TestHealth(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := apiPublic.HealthCheckReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "health", constants.MethodGet, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "health", constants.MethodGet, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "health", constants.MethodGet, &request, err, trace.TraceId)
 		return
 	}
 
 	// Call service
 	healthCheckOut := handler.HealthCheckService.TestHealth(&svc.TestHealthIn{Trace: trace})
-	if !healthCheckOut.Success {
+	if healthCheckOut.Success == false {
 		api.ReturnResponse(c, "health", constants.MethodGet, response, healthCheckOut.ErrorMessage, healthCheckOut.ErrorCode, trace.TraceId)
 		return
 	}

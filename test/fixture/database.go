@@ -3,10 +3,7 @@ package fixture
 import (
 	"database/sql"
 	"fmt"
-	"net"
-	"net/url"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -44,12 +41,13 @@ func NewTestDatabase(t *testing.T) (*gorm.DB, config.Config) {
 		DbPort:         postgresPort,
 		DbDriver:       "postgres",
 		DbTimezone:     timezone,
+		DbSslMode:      "disable",
 		DbMaxOpenConns: 2,
 		DbMaxIdleConns: 1,
 	}
 
 	// 1. Create an empty database with a unique name.
-	adminDB, err := gorm.Open(postgres.Open(postgresDSN(cfg, "postgres")), &gorm.Config{})
+	adminDB, err := gorm.Open(postgres.Open(appDatabase.PostgresDSN(cfg, "postgres")), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("connect to test PostgreSQL instance: %v", err)
 	}
@@ -96,7 +94,7 @@ func NewTestDatabase(t *testing.T) (*gorm.DB, config.Config) {
 func dropDatabase(t *testing.T, cfg config.Config) {
 	t.Helper()
 
-	cleanupDB, err := gorm.Open(postgres.Open(postgresDSN(cfg, "postgres")), &gorm.Config{})
+	cleanupDB, err := gorm.Open(postgres.Open(appDatabase.PostgresDSN(cfg, "postgres")), &gorm.Config{})
 	if err != nil {
 		t.Errorf("reconnect to test PostgreSQL instance for cleanup: %v", err)
 		return
@@ -111,18 +109,4 @@ func dropDatabase(t *testing.T, cfg config.Config) {
 	if err := cleanupDB.Exec(fmt.Sprintf(`DROP DATABASE IF EXISTS "%s"`, cfg.DbName)).Error; err != nil {
 		t.Errorf("drop isolated test database: %v", err)
 	}
-}
-
-func postgresDSN(cfg config.Config, database string) string {
-	connectionURL := url.URL{
-		Scheme: "postgres",
-		Host:   net.JoinHostPort(cfg.DbHost, cfg.DbPort),
-		User:   url.UserPassword(cfg.DbUser, cfg.DbPassword),
-		Path:   database,
-	}
-	query := connectionURL.Query()
-	query.Set("sslmode", "disable")
-	query.Set("TimeZone", cfg.DbTimezone)
-	connectionURL.RawQuery = strings.ReplaceAll(query.Encode(), "%2F", "/")
-	return connectionURL.String()
 }

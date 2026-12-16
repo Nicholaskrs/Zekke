@@ -2,11 +2,9 @@ package svc
 
 import (
 	"context"
-	dto "template-go/base/base"
+	"template-go/base/dto"
 	"template-go/data/model"
 	"template-go/util/logtrace"
-
-	"github.com/golang-jwt/jwt"
 )
 
 type UserService interface {
@@ -26,6 +24,9 @@ type UserService interface {
 
 	GetUserFcmToken(ctx context.Context, paramIn *GetUserFcmTokenIn) *GetUserFcmTokenOut
 
+	// Refresh exchanges a valid refresh token for a new access token and a new refresh
+	// token. The presented refresh token is consumed (rotation). It does not require
+	// a valid access token, so clients can refresh after the access token expires.
 	Refresh(ctx context.Context, paramIn *RefreshIn) *RefreshOut
 }
 
@@ -43,14 +44,6 @@ type LoginUserOut struct {
 	FullName     string
 	Username     string
 	RefreshToken string
-}
-
-type AuthCustomClaims struct {
-	ID       uint
-	Email    string
-	FullName string
-	Role     string
-	jwt.StandardClaims
 }
 
 type UserRegisterIn struct {
@@ -76,16 +69,6 @@ type GetUserOut struct {
 	User *model.User
 }
 
-type GetSalesUserIn struct {
-	Trace  *logtrace.LogTrace
-	UserID uint
-}
-
-type GetSalesUserOut struct {
-	dto.BaseOut
-	Users []*model.User
-}
-
 type InsertFcmTokenIn struct {
 	Trace  *logtrace.LogTrace
 	UserID uint
@@ -97,7 +80,9 @@ type InsertFcmTokenOut struct {
 }
 
 type DeleteFcmTokenBulkIn struct {
-	Trace  *logtrace.LogTrace
+	Trace *logtrace.LogTrace
+	// UserID owns the tokens; tokens of other users are never deleted.
+	UserID uint
 	Tokens []string
 }
 
@@ -117,7 +102,6 @@ type GetUserFcmTokenOut struct {
 
 type RefreshIn struct {
 	Trace        *logtrace.LogTrace
-	UserId       int
 	RefreshToken string
 }
 

@@ -1,6 +1,7 @@
 package user
 
 import (
+	"template-go/base/constants"
 	"template-go/base/helpers"
 	"template-go/data/model"
 
@@ -14,7 +15,7 @@ type UserRepositoryRead struct {
 // FindUserByUsername retrieves a user by their username.
 func (r *UserRepositoryRead) FindUserByUsername(username string) (*model.User, error) {
 	var user model.User
-	if err := r.transaction.Where("username = ?", username).Where("role != ?", "Admin").Where("deleted_at IS NULL").First(&user).Error; err != nil {
+	if err := r.transaction.Where("LOWER(username) = LOWER(?)", username).Where("role != ?", constants.RoleAdmin).Where("deleted_at IS NULL").First(&user).Error; err != nil {
 		return nil, helpers.Wrap(err)
 	}
 	return &user, nil
@@ -23,7 +24,7 @@ func (r *UserRepositoryRead) FindUserByUsername(username string) (*model.User, e
 // FindUserAdminByUsername retrieves a admin by their username.
 func (r *UserRepositoryRead) FindUserAdminByUsername(username string) (*model.User, error) {
 	var user model.User
-	if err := r.transaction.Where("username = ?", username).Where("role = ?", "Admin").Where("deleted_at IS NULL").First(&user).Error; err != nil {
+	if err := r.transaction.Where("LOWER(username) = LOWER(?)", username).Where("role = ?", constants.RoleAdmin).Where("deleted_at IS NULL").First(&user).Error; err != nil {
 		return nil, helpers.Wrap(err)
 	}
 	return &user, nil
@@ -34,7 +35,7 @@ func (r *UserRepositoryRead) CheckUsernameExists(username string) (bool, error) 
 	var count int64
 	if err := r.transaction.
 		Model(&model.User{}).
-		Where("username = LOWER(?)", username).
+		Where("LOWER(username) = LOWER(?)", username).
 		Where("deleted_at IS NULL").
 		Count(&count).Error; err != nil {
 		return false, helpers.Wrap(err)
@@ -42,12 +43,12 @@ func (r *UserRepositoryRead) CheckUsernameExists(username string) (bool, error) 
 	return count > 0, nil
 }
 
-// CheckEmailExists check if username is available.
+// CheckEmailExists check if email is available.
 func (r *UserRepositoryRead) CheckEmailExists(email string) (bool, error) {
 	var count int64
 	if err := r.transaction.
 		Model(&model.User{}).
-		Where("email = LOWER(?)", email).
+		Where("LOWER(email) = LOWER(?)", email).
 		Where("deleted_at IS NULL").
 		Count(&count).Error; err != nil {
 		return false, helpers.Wrap(err)
@@ -67,19 +68,10 @@ func (r *UserRepositoryRead) FindUserByID(id uint) (*model.User, error) {
 // CheckUserExistsByUsername returns bool as flag if user is exists based on username.
 func (r *UserRepositoryRead) CheckUserExistsByUsername(username string) (bool, error) {
 	var count int64
-	if err := r.transaction.Model(&model.User{}).Where("username = ?", username).Where("deleted_at IS NULL").Count(&count).Error; err != nil {
+	if err := r.transaction.Model(&model.User{}).Where("LOWER(username) = LOWER(?)", username).Where("deleted_at IS NULL").Count(&count).Error; err != nil {
 		return false, helpers.Wrap(err)
 	}
 	return count > 0, nil
-}
-
-// FindUserByExternalID retrieves a user by their externalID.
-func (r *UserRepositoryRead) FindUserByExternalID(externalID string) (*model.User, error) {
-	var user model.User
-	if err := r.transaction.Where("external_id = ?", externalID).Where("deleted_at IS NULL").First(&user).Error; err != nil {
-		return nil, helpers.Wrap(err)
-	}
-	return &user, nil
 }
 
 // FilterUser retrieves a user based on given filter. It returns model user and error.
@@ -130,15 +122,6 @@ func (r *UserRepositoryRead) applyFilterUser(filterUser FilterUser, query *gorm.
 	return query
 }
 
-// GetAllUser retrieves a all users.
-func (r *UserRepositoryRead) GetAllUser() ([]uint, error) {
-	var userIDs []uint
-	if err := r.transaction.Model(&model.User{}).Select("id").Find(&userIDs).Error; err != nil {
-		return nil, helpers.Wrap(err)
-	}
-	return userIDs, nil
-}
-
 func (r *UserRepositoryRead) GetUserFcmToken(userId uint) ([]*model.FcmToken, error) {
 	var fcmTokens []*model.FcmToken
 	if err := r.transaction.Where("user_id = ?", userId).Find(&fcmTokens).Error; err != nil {
@@ -154,15 +137,4 @@ func (r *UserRepositoryRead) CheckRoleExists(role string) (bool, error) {
 		return false, helpers.Wrap(err)
 	}
 	return count > 0, nil
-}
-
-func (r *UserRepositoryRead) GetAdminUserPrivilegeGroup(userId uint) (string, error) {
-	var privilegeGroup string
-	if err := r.transaction.Model(&model.UserPrivilegeGroup{}).
-		Where("user_id = ?", userId).
-		Select("privilege_group_code").
-		Scan(&privilegeGroup).Error; err != nil {
-		return "", helpers.Wrap(err)
-	}
-	return privilegeGroup, nil
 }

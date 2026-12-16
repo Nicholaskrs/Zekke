@@ -3,7 +3,7 @@ package svc
 import (
 	"context"
 	"net/http"
-	logger2 "template-go/core/telemetry/logger"
+	"template-go/core/telemetry/logger"
 	userSvc "template-go/modules/user/svc"
 	"template-go/util/firebase"
 
@@ -13,7 +13,7 @@ import (
 type NotificationServiceImpl struct {
 	firebaseClient firebase.Sender
 	userService    userSvc.UserService
-	logger         logger2.Logger
+	logger         logger.Logger
 }
 
 func NewNotificationService(
@@ -23,7 +23,7 @@ func NewNotificationService(
 	return &NotificationServiceImpl{
 		firebaseClient: firebaseClient,
 		userService:    userService,
-		logger:         logger2.NewZerologLogger("NotificationService"),
+		logger:         logger.NewZerologLogger("NotificationService"),
 	}
 }
 
@@ -64,7 +64,7 @@ func (service *NotificationServiceImpl) SendPushNotification(ctx context.Context
 	for _, token := range tokens {
 		_, err := service.firebaseClient.Send(ctx, in.Title, in.Body, in.Data, token.FcmToken)
 		if err != nil {
-			if messaging.IsUnregistered(err) {
+			if messaging.IsUnregistered(err) == true {
 				shouldRemovedTokens = append(shouldRemovedTokens, token.FcmToken)
 			}
 		}
@@ -73,6 +73,7 @@ func (service *NotificationServiceImpl) SendPushNotification(ctx context.Context
 	if len(shouldRemovedTokens) != 0 {
 		removeFcmTokenOut := service.userService.DeleteFcmTokenBulk(ctx, &userSvc.DeleteFcmTokenBulkIn{
 			Trace:  in.Trace,
+			UserID: in.UserID,
 			Tokens: shouldRemovedTokens,
 		})
 		if removeFcmTokenOut.Success == false {

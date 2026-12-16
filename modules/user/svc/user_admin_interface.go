@@ -2,11 +2,9 @@ package svc
 
 import (
 	"context"
-	dto "template-go/base/base"
+	"template-go/base/dto"
 	"template-go/data/model"
 	"template-go/util/logtrace"
-
-	"github.com/golang-jwt/jwt"
 )
 
 type UserAdminService interface {
@@ -21,7 +19,8 @@ type UserAdminService interface {
 	DeleteUser(ctx context.Context, paramIn *AdminDeleteUserIn) *AdminDeleteUserOut
 
 	// Refresh exchanges a valid refresh token for a brand-new token pair. The presented
-	// refresh token is consumed and can never be used again (rotation).
+	// refresh token is consumed and can never be used again (rotation). It does not
+	// require a valid access token, so clients can refresh after it expires.
 	Refresh(ctx context.Context, paramIn *AdminRefreshIn) *AdminRefreshOut
 
 	// ChangeAdminPassword used to update admin's password.
@@ -31,6 +30,11 @@ type UserAdminService interface {
 	// RegisterNewAdmin used to register a new administrator in the system. It takes the registration parameters
 	// and creates a new admin account, returning the registration result.
 	RegisterNewAdmin(ctx context.Context, paramIn *RegisterNewAdminIn) *RegisterNewAdminOut
+
+	// GetActiveAdminSession reports whether an admin account is still active and returns its
+	// current privilege group. It is called on every admin request, so a demoted or deleted
+	// admin loses access immediately instead of when their access token expires.
+	GetActiveAdminSession(ctx context.Context, paramIn *GetActiveAdminSessionIn) *GetActiveAdminSessionOut
 }
 
 type LoginUserAdminIn struct {
@@ -48,14 +52,6 @@ type LoginUserAdminOut struct {
 	Username            string
 	ExpireIn            int
 	RefreshToken        string
-}
-
-type AdminAuthCustomClaims struct {
-	AdminID        uint
-	Email          string
-	FullName       string
-	PrivilegeGroup string
-	jwt.StandardClaims
 }
 
 type AdminFilterUserIn struct {
@@ -84,7 +80,6 @@ type AdminDeleteUserOut struct {
 
 type AdminRefreshIn struct {
 	Trace        *logtrace.LogTrace
-	AdminUserId  int
 	RefreshToken string
 }
 
@@ -104,6 +99,7 @@ type AdminChangePasswordIn struct {
 
 type AdminChangePasswordOut struct {
 	dto.BaseOut
+	AccessToken  string
 	RefreshToken string
 	ExpireIn     int
 }
@@ -121,4 +117,15 @@ type RegisterNewAdminIn struct {
 type RegisterNewAdminOut struct {
 	InsertedUserId uint
 	dto.BaseOut
+}
+
+type GetActiveAdminSessionIn struct {
+	Trace       *logtrace.LogTrace
+	UserAdminId int
+}
+
+type GetActiveAdminSessionOut struct {
+	dto.BaseOut
+	IsActive       bool
+	PrivilegeGroup string
 }

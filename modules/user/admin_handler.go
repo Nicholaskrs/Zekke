@@ -5,13 +5,12 @@ import (
 	"net/http"
 	"template-go/api"
 	adminApi "template-go/api/admin"
-	dto "template-go/base/base"
 	"template-go/base/constants"
+	"template-go/base/dto"
 	userSvc "template-go/modules/user/svc"
 	"template-go/util/logtrace"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
 type UserAdminHandler struct {
@@ -32,23 +31,21 @@ func (handler *UserAdminHandler) Login(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.AuthReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "login", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "login", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "login", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
 
 	// Call service
-	authOut := handler.UserAdminService.LoginUserAdmin(c,
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
+	defer cancel()
+
+	authOut := handler.UserAdminService.LoginUserAdmin(ctx,
 		&userSvc.LoginUserAdminIn{
 			Trace:    trace,
 			Username: request.Username,
 			Password: request.Password,
 		})
-	if !authOut.BaseOut.Success {
+	if authOut.BaseOut.Success == false {
 		api.ReturnResponse(c, "login", constants.MethodNull, response, authOut.BaseOut.ErrorMessage, authOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -73,15 +70,10 @@ func (handler *UserAdminHandler) FilterUser(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.FilterUserReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "filter user", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "filter user", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "filter user", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
-	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
 	defer cancel()
 
 	// Get current user login role and id.
@@ -101,7 +93,7 @@ func (handler *UserAdminHandler) FilterUser(c *gin.Context) {
 		},
 	)
 
-	if !svcOut.Success {
+	if svcOut.Success == false {
 		api.ReturnResponse(c, "filter user", constants.MethodGet, response, svcOut.ErrorMessage, svcOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -121,15 +113,10 @@ func (handler *UserAdminHandler) DeleteUser(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.DeleteUserReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "user", constants.MethodDelete, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "user", constants.MethodDelete, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "user", constants.MethodDelete, &request, err, trace.TraceId)
 		return
 	}
-	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
 	defer cancel()
 
 	// Get current user login role and id.
@@ -146,7 +133,7 @@ func (handler *UserAdminHandler) DeleteUser(c *gin.Context) {
 		},
 	)
 
-	if !svcOut.Success {
+	if svcOut.Success == false {
 		api.ReturnResponse(c, "user", constants.MethodDelete, nil, svcOut.ErrorMessage, svcOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -161,35 +148,27 @@ func (handler *UserAdminHandler) Refresh(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.RefreshReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "refresh", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "refresh", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "refresh", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
-	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
 	defer cancel()
-
-	// Get current user login id.
-	userID := c.GetInt(constants.ContextAdminID)
 
 	// Call service.
 	svcOut := handler.UserAdminService.Refresh(ctx,
 		&userSvc.AdminRefreshIn{
 			Trace:        trace,
 			RefreshToken: request.RefreshToken,
-			AdminUserId:  userID,
 		},
 	)
 
-	if !svcOut.Success {
+	if svcOut.Success == false {
 		api.ReturnResponse(c, "refresh", constants.MethodNull, nil, svcOut.ErrorMessage, svcOut.ErrorCode, trace.TraceId)
 		return
 	}
 
 	response = &adminApi.RefreshResp{
+		AccessToken:  svcOut.AccessToken,
 		RefreshToken: svcOut.RefreshToken,
 		ExpiresIn:    svcOut.ExpireIn,
 	}
@@ -204,15 +183,10 @@ func (handler *UserAdminHandler) ChangePassword(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.ChangePasswordReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "refresh", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "refresh", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "change password", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
-	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
 	defer cancel()
 
 	// Get current user login id.
@@ -228,18 +202,19 @@ func (handler *UserAdminHandler) ChangePassword(c *gin.Context) {
 		},
 	)
 
-	if !svcOut.Success {
-		api.ReturnResponse(c, "refresh", constants.MethodNull, nil, svcOut.ErrorMessage, svcOut.ErrorCode, trace.TraceId)
+	if svcOut.Success == false {
+		api.ReturnResponse(c, "change password", constants.MethodNull, nil, svcOut.ErrorMessage, svcOut.ErrorCode, trace.TraceId)
 		return
 	}
 
 	response = &adminApi.ChangePasswordResp{
+		AccessToken:  svcOut.AccessToken,
 		RefreshToken: svcOut.RefreshToken,
 		ExpiresIn:    svcOut.ExpireIn,
 	}
 
 	// Send response
-	api.ReturnResponse(c, "refresh", constants.MethodNull, response, "", http.StatusOK, trace.TraceId)
+	api.ReturnResponse(c, "change password", constants.MethodNull, response, "", http.StatusOK, trace.TraceId)
 }
 
 // RegisterNewAdmin used to register a new admin.
@@ -248,15 +223,10 @@ func (handler *UserAdminHandler) RegisterNewAdmin(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.RegisterNewAdminReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "register admin", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "register admin", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "register admin", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
-	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
 	defer cancel()
 
 	// Get current user login id.
@@ -277,7 +247,7 @@ func (handler *UserAdminHandler) RegisterNewAdmin(c *gin.Context) {
 		},
 	)
 
-	if !svcOut.Success {
+	if svcOut.Success == false {
 		api.ReturnResponse(c, "register admin", constants.MethodNull, nil, svcOut.ErrorMessage, svcOut.ErrorCode, trace.TraceId)
 		return
 	}

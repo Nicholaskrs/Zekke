@@ -2,7 +2,7 @@ package svc
 
 import (
 	"context"
-	dto "template-go/base/base"
+	"template-go/base/dto"
 	"template-go/data/model"
 	"template-go/util/logtrace"
 )
@@ -27,7 +27,8 @@ type PermissionAdminService interface {
 	// GetAdminGroupPrivilege retrieves the privilege group assigned to a specific admin user.
 	GetAdminGroupPrivilege(ctx context.Context, paramIn *GetAdminGroupPrivilegeIn) *GetAdminGroupPrivilegeOut
 
-	// CheckAdminGroupPrivilegeExists verifies whether a given privilege group exists in the system.
+	// CheckAdminGroupPrivilegeExists verifies whether paramIn.PrivilegeGroup exists. The caller's
+	// group (paramIn.AdminPrivilegeGroup) must hold the CheckAdminGroupPrivilegeExists privilege.
 	CheckAdminGroupPrivilegeExists(ctx context.Context, paramIn *CheckAdminGroupPrivilegeExistsIn) *CheckAdminGroupPrivilegeExistsOut
 
 	// FilterPrivilegeGroup filter admin's privilege groups.
@@ -92,8 +93,11 @@ type GetAdminGroupPrivilegeOut struct {
 }
 
 type CheckAdminGroupPrivilegeExistsIn struct {
-	Trace               *logtrace.LogTrace
+	Trace *logtrace.LogTrace
+	// AdminPrivilegeGroup is the caller's group; it must hold CheckAdminGroupPrivilegeExists.
 	AdminPrivilegeGroup string
+	// PrivilegeGroup is the group whose existence is checked.
+	PrivilegeGroup string
 }
 
 type CheckAdminGroupPrivilegeExistsOut struct {

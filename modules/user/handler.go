@@ -10,7 +10,6 @@ import (
 	"template-go/util/logtrace"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
 type UserHandler struct {
@@ -31,23 +30,21 @@ func (handler *UserHandler) Login(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := apiPublic.AuthReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "login", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "login", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "login", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
 
 	// Call service
-	authOut := handler.UserService.LoginUser(c,
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
+	defer cancel()
+
+	authOut := handler.UserService.LoginUser(ctx,
 		&userSvc.LoginUserIn{
 			Trace:    trace,
 			Username: request.Username,
 			Password: request.Password,
 		})
-	if !authOut.BaseOut.Success {
+	if authOut.BaseOut.Success == false {
 		api.ReturnResponse(c, "login", constants.MethodNull, response, authOut.BaseOut.ErrorMessage, authOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -73,12 +70,7 @@ func (handler *UserHandler) Register(c *gin.Context) {
 
 	request := apiPublic.UserRegisterReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "register", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "register", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "register", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
 
@@ -100,7 +92,7 @@ func (handler *UserHandler) Register(c *gin.Context) {
 			UserRole: request.UserRole,
 		},
 	)
-	if !authOut.BaseOut.Success {
+	if authOut.BaseOut.Success == false {
 		api.ReturnResponse(c, "register", constants.MethodNull, response, authOut.BaseOut.ErrorMessage, authOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -114,7 +106,7 @@ func (handler *UserHandler) GetUserProfile(c *gin.Context) {
 	response := &apiPublic.GetUserProfileResp{}
 	trace := logtrace.GetLogTrace(c)
 
-	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
 	defer cancel()
 
 	// Get current user login role and id.
@@ -128,7 +120,7 @@ func (handler *UserHandler) GetUserProfile(c *gin.Context) {
 		},
 	)
 
-	if !svcOut.Success {
+	if svcOut.Success == false {
 		api.ReturnResponse(c, "user", constants.MethodGet, response, svcOut.ErrorMessage, svcOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -146,12 +138,7 @@ func (handler *UserHandler) InsertFcmToken(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := apiPublic.InsertFcmTokenReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "fcm token", constants.MethodCreate, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "fcm token", constants.MethodCreate, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "fcm token", constants.MethodCreate, &request, err, trace.TraceId)
 		return
 	}
 
@@ -159,13 +146,16 @@ func (handler *UserHandler) InsertFcmToken(c *gin.Context) {
 	userID := c.GetInt(constants.ContextUserID)
 
 	// Call service
-	authOut := handler.UserService.InsertFcmToken(c,
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
+	defer cancel()
+
+	authOut := handler.UserService.InsertFcmToken(ctx,
 		&userSvc.InsertFcmTokenIn{
 			Trace:  trace,
 			UserID: uint(userID),
 			Token:  request.Token,
 		})
-	if !authOut.BaseOut.Success {
+	if authOut.BaseOut.Success == false {
 		api.ReturnResponse(c, "fcm token", constants.MethodCreate, response, authOut.BaseOut.ErrorMessage, authOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -174,34 +164,36 @@ func (handler *UserHandler) InsertFcmToken(c *gin.Context) {
 	api.ReturnResponse(c, "fcm token", constants.MethodCreate, response, "", http.StatusOK, trace.TraceId)
 }
 
-// DeleteFcmToken used to insert user's fcm token for firebase purpose.
+// DeleteFcmToken used to delete user's fcm token for firebase purpose.
 func (handler *UserHandler) DeleteFcmToken(c *gin.Context) {
 	response := &apiPublic.DeleteFcmTokenResp{}
 	trace := logtrace.GetLogTrace(c)
 	request := apiPublic.DeleteFcmTokenReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "fcm token", constants.MethodDelete, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "fcm token", constants.MethodDelete, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "fcm token", constants.MethodDelete, &request, err, trace.TraceId)
 		return
 	}
 
+	// Get current user login id: users may only delete their own tokens.
+	userID := c.GetInt(constants.ContextUserID)
+
 	// Call service
-	authOut := handler.UserService.DeleteFcmTokenBulk(c,
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
+	defer cancel()
+
+	authOut := handler.UserService.DeleteFcmTokenBulk(ctx,
 		&userSvc.DeleteFcmTokenBulkIn{
 			Trace:  trace,
+			UserID: uint(userID),
 			Tokens: []string{request.Token},
 		})
-	if !authOut.BaseOut.Success {
-		api.ReturnResponse(c, "login", constants.MethodNull, response, authOut.BaseOut.ErrorMessage, authOut.BaseOut.ErrorCode, trace.TraceId)
+	if authOut.BaseOut.Success == false {
+		api.ReturnResponse(c, "fcm token", constants.MethodDelete, response, authOut.BaseOut.ErrorMessage, authOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
 
 	// Send response
-	api.ReturnResponse(c, "fcm token", constants.MethodNull, response, "", http.StatusOK, trace.TraceId)
+	api.ReturnResponse(c, "fcm token", constants.MethodDelete, response, "", http.StatusOK, trace.TraceId)
 }
 
 // Refresh used to get new access token.
@@ -210,35 +202,27 @@ func (handler *UserHandler) Refresh(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := apiPublic.RefreshReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "refresh", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "refresh", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "refresh", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
-	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
 	defer cancel()
-
-	// Get current user login id.
-	userID := c.GetInt(constants.ContextUserID)
 
 	// Call service.
 	svcOut := handler.UserService.Refresh(ctx,
 		&userSvc.RefreshIn{
 			Trace:        trace,
 			RefreshToken: request.RefreshToken,
-			UserId:       userID,
 		},
 	)
 
-	if !svcOut.Success {
+	if svcOut.Success == false {
 		api.ReturnResponse(c, "refresh", constants.MethodNull, nil, svcOut.ErrorMessage, svcOut.ErrorCode, trace.TraceId)
 		return
 	}
 
 	response = &apiPublic.RefreshResp{
+		AccessToken:  svcOut.AccessToken,
 		RefreshToken: svcOut.RefreshToken,
 		ExpiresIn:    svcOut.ExpireIn,
 	}

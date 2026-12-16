@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
+	"template-go/base/auth"
 	"template-go/base/constants"
 	"template-go/base/helpers"
 	"template-go/core/telemetry/logger"
@@ -13,7 +15,6 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/golang-jwt/jwt"
 	"github.com/google/uuid"
 )
 
@@ -42,6 +43,13 @@ func (i *UserServiceImpl) LoginUser(ctx context.Context, paramIn *LoginUserIn) *
 	// Find user based on its username
 	usr, err := userRepo.FindUserByUsername(paramIn.Username)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) == false {
+			helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "LoginUser(): failed to find user")
+			return resp
+		}
+		// Take as long as a real password check, so timing does not reveal
+		// whether the username exists.
+		helpers.VerifyDummyPassword(paramIn.Password)
 		resp.ErrorMessage = "invalid username or password"
 		resp.ErrorCode = http.StatusUnauthorized
 		return resp
@@ -49,7 +57,7 @@ func (i *UserServiceImpl) LoginUser(ctx context.Context, paramIn *LoginUserIn) *
 
 	// Validate password
 	isVerified := helpers.VerifyPassword(paramIn.Password, usr.Password)
-	if !isVerified {
+	if isVerified == false {
 		resp.ErrorMessage = "invalid username or password"
 		resp.ErrorCode = http.StatusUnauthorized
 		return resp
@@ -64,15 +72,11 @@ func (i *UserServiceImpl) LoginUser(ctx context.Context, paramIn *LoginUserIn) *
 
 	refreshToken, err := helpers.RandomToken()
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUser(): failed to create random token")
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "LoginUser(): failed to create random token")
 		return resp
 	}
 
-	now, err := helpers.TimeNow()
-	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Register(): fail get current time")
-		return resp
-	}
+	now := helpers.TimeNow()
 	expire := now.Add(constants.RefreshTTL)
 
 	err = userRepo.InsertRefreshToken(&model.RefreshToken{
@@ -108,25 +112,16 @@ func (i *UserServiceImpl) LoginUser(ctx context.Context, paramIn *LoginUserIn) *
 
 // generateToken used to generate token that used in Login. It sets claims filled with user's id, email, name, and role.
 func (i *UserServiceImpl) generateToken(id uint, email string, name string, role string) (string, error) {
-	now, err := helpers.TimeNow()
-	if err != nil {
-		return "", helpers.Wrap(err)
+	now := helpers.TimeNow()
+	claims := &auth.UserClaims{
+		ID:               id,
+		Email:            email,
+		FullName:         name,
+		Role:             role,
+		RegisteredClaims: auth.NewRegisteredClaims(i.Config.JwtIssuer, auth.AudienceUser, now, constants.AccessTTL),
 	}
-	claims := &AuthCustomClaims{
-		id,
-		email,
-		name,
-		role,
-		jwt.StandardClaims{
-			ExpiresAt: now.Add(constants.AccessTTL).Unix(),
-			Issuer:    i.Config.JwtIssuer,
-			IssuedAt:  now.Unix(),
-		},
-	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 
-	//encoded string
-	tokenStr, err := token.SignedString([]byte(i.Config.JwtSecret))
+	tokenStr, err := auth.Sign(claims, i.Config.JwtSecret)
 	if err != nil {
 		return "", helpers.Wrap(err)
 	}
@@ -135,6 +130,11 @@ func (i *UserServiceImpl) generateToken(id uint, email string, name string, role
 
 func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn) *UserRegisterOut {
 	resp := &UserRegisterOut{}
+
+	// Usernames and emails are compared case-insensitively, so store them normalised.
+	paramIn.Username = strings.ToLower(strings.TrimSpace(paramIn.Username))
+	paramIn.Email = strings.ToLower(strings.TrimSpace(paramIn.Email))
+
 	userRepo := i.UserStorage.NewUserRepositoryWrite(ctx)
 	defer userRepo.Rollback(ctx)
 
@@ -145,7 +145,7 @@ func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn)
 		return resp
 	}
 
-	if !isRoleExists {
+	if isRoleExists == false {
 		i.Logger.Warn(paramIn.Trace).Msg("Register(): role not found")
 		resp.ErrorMessage = "role not found"
 		resp.ErrorCode = http.StatusBadRequest
@@ -159,9 +159,27 @@ func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn)
 		return resp
 	}
 
-	if isUserExists {
+	if isUserExists == true {
 		resp.ErrorMessage = "username already exists"
 		resp.ErrorCode = http.StatusUnprocessableEntity
+		return resp
+	}
+
+	isEmailExists, err := userRepo.CheckEmailExists(paramIn.Email)
+	if err != nil {
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Register(): failed to check user by email")
+		return resp
+	}
+
+	if isEmailExists == true {
+		resp.ErrorMessage = "email already exists"
+		resp.ErrorCode = http.StatusUnprocessableEntity
+		return resp
+	}
+
+	if msg := helpers.ValidatePassword(paramIn.Password); msg != "" {
+		resp.ErrorMessage = msg
+		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
 
@@ -173,11 +191,7 @@ func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn)
 	}
 
 	// Set user entity.
-	now, err := helpers.TimeNow()
-	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Register(): fail get current time")
-		return resp
-	}
+	now := helpers.TimeNow()
 
 	var usr model.User
 	usr.ExternalID = uuid.New().String()
@@ -214,8 +228,8 @@ func (i *UserServiceImpl) GetUser(ctx context.Context, paramIn *GetUserIn) *GetU
 	usr, err := userRepo.FindUserByID(paramIn.UserID)
 
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			resp.ErrorMessage = err.Error()
+		if errors.Is(err, gorm.ErrRecordNotFound) == true {
+			resp.ErrorMessage = "user not found"
 			resp.ErrorCode = http.StatusNotFound
 			return resp
 		}
@@ -233,11 +247,11 @@ func (i *UserServiceImpl) InsertFcmToken(ctx context.Context, paramIn *InsertFcm
 	userRepo := i.UserStorage.NewUserRepositoryWrite(ctx)
 	defer userRepo.Rollback(ctx)
 
-	// Check if user already exists based on its username. If yes, return error indicating that the username cannot be duplicated.
-	usr, err := userRepo.FindUserByID(paramIn.UserID)
+	// The user must exist and not be deleted.
+	_, err := userRepo.FindUserByID(paramIn.UserID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			resp.ErrorMessage = err.Error()
+		if errors.Is(err, gorm.ErrRecordNotFound) == true {
+			resp.ErrorMessage = "user not found"
 			resp.ErrorCode = http.StatusNotFound
 			return resp
 		}
@@ -245,18 +259,8 @@ func (i *UserServiceImpl) InsertFcmToken(ctx context.Context, paramIn *InsertFcm
 		return resp
 	}
 
-	if usr == nil {
-		resp.ErrorMessage = "user not found"
-		resp.ErrorCode = http.StatusBadRequest
-		return resp
-	}
-
 	// Set user entity.
-	now, err := helpers.TimeNow()
-	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "InsertFcmToken(): fail get current time")
-		return resp
-	}
+	now := helpers.TimeNow()
 
 	err = userRepo.CreateFcmToken(&model.FcmToken{
 		UserID:   paramIn.UserID,
@@ -283,10 +287,16 @@ func (i *UserServiceImpl) InsertFcmToken(ctx context.Context, paramIn *InsertFcm
 
 func (i *UserServiceImpl) DeleteFcmTokenBulk(ctx context.Context, paramIn *DeleteFcmTokenBulkIn) *DeleteFcmTokenBulkOut {
 	resp := &DeleteFcmTokenBulkOut{}
+	if paramIn.UserID == 0 {
+		resp.ErrorMessage = "UserID empty"
+		resp.ErrorCode = http.StatusBadRequest
+		return resp
+	}
+
 	userRepo := i.UserStorage.NewUserRepositoryWrite(ctx)
 	defer userRepo.Rollback(ctx)
 
-	err := userRepo.DeleteFcmTokenBulk(paramIn.Tokens)
+	err := userRepo.DeleteFcmTokenBulk(paramIn.UserID, paramIn.Tokens)
 	if err != nil {
 		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "DeleteFcmTokenBulk(): failed to create fcmToken")
 		return resp
@@ -308,23 +318,17 @@ func (i *UserServiceImpl) GetUserFcmToken(ctx context.Context, paramIn *GetUserF
 	resp := &GetUserFcmTokenOut{}
 	userRepo := i.UserStorage.NewUserRepositoryRead(ctx)
 
-	// Check if user already exists based on its username. If yes, return error indicating that the username cannot be duplicated.
-	isUserExists, err := userRepo.FindUserByID(paramIn.UserID)
+	// The user must exist and not be deleted.
+	_, err := userRepo.FindUserByID(paramIn.UserID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) == true {
 			resp.ErrorCode = http.StatusNotFound
-			resp.ErrorMessage = err.Error()
+			resp.ErrorMessage = "user not found"
 			return resp
 		}
 		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "GetUserFcmToken(): failed to check userID exists")
 		return resp
 
-	}
-
-	if isUserExists == nil {
-		resp.ErrorMessage = "user not found"
-		resp.ErrorCode = http.StatusBadRequest
-		return resp
 	}
 
 	fcmTokens, err := userRepo.GetUserFcmToken(paramIn.UserID)
@@ -347,9 +351,9 @@ func (i *UserServiceImpl) Refresh(ctx context.Context, paramIn *RefreshIn) *Refr
 	repo := i.UserStorage.NewUserRepositoryWrite(ctx)
 	defer repo.Rollback(ctx)
 
-	refreshToken, err := repo.LockRefreshToken(paramIn.UserId, h)
+	refreshToken, err := repo.LockRefreshToken(h)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) == true {
 			resp.ErrorMessage = "Refresh token not found"
 			resp.ErrorCode = http.StatusNotFound
 			return resp
@@ -358,14 +362,9 @@ func (i *UserServiceImpl) Refresh(ctx context.Context, paramIn *RefreshIn) *Refr
 		return resp
 
 	}
-	now, err := helpers.TimeNow()
-	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to read refresh token")
-		return resp
+	now := helpers.TimeNow()
 
-	}
-
-	if refreshToken.ExpireAt.Before(now) || refreshToken.RevokedAt != nil {
+	if refreshToken.ExpireAt.Before(now) == true || refreshToken.RevokedAt != nil {
 		resp.ErrorMessage = "Token is expired"
 		resp.ErrorCode = http.StatusForbidden
 		return resp
@@ -391,18 +390,28 @@ func (i *UserServiceImpl) Refresh(ctx context.Context, paramIn *RefreshIn) *Refr
 
 	}
 
+	// Only an active, non-admin user can refresh here. Admin refresh tokens live in the
+	// same table and must go through the admin endpoint.
+	usr, err := repo.FindUserByID(refreshToken.UserID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) == true {
+			resp.ErrorMessage = "Refresh token not found"
+			resp.ErrorCode = http.StatusNotFound
+			return resp
+		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to get user")
+		return resp
+	}
+	if usr.Role == constants.RoleAdmin {
+		resp.ErrorMessage = "Refresh token not found"
+		resp.ErrorCode = http.StatusNotFound
+		return resp
+	}
+
 	err = repo.UseRefreshToken(int(refreshToken.ID))
 	if err != nil {
 		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to use refresh token")
 		return resp
-
-	}
-
-	usr, err := repo.FindUserByID(refreshToken.UserID)
-	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to use get userid")
-		return resp
-
 	}
 
 	token, err := i.generateToken(usr.ID, usr.Email, usr.FullName, usr.Role)
@@ -446,6 +455,6 @@ func (i *UserServiceImpl) Refresh(ctx context.Context, paramIn *RefreshIn) *Refr
 	resp.Success = true
 	resp.RefreshToken = newRefreshToken
 	resp.AccessToken = token
-	resp.ExpireIn = int(constants.RefreshTTL.Seconds())
+	resp.ExpireIn = int(constants.AccessTTL.Seconds())
 	return resp
 }

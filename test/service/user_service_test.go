@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"template-go/base/auth"
 	"template-go/base/constants"
 	"template-go/base/helpers"
 	"template-go/data/model"
@@ -12,8 +13,6 @@ import (
 	"template-go/test/fixture"
 	"testing"
 	"time"
-
-	"github.com/golang-jwt/jwt"
 )
 
 const (
@@ -22,13 +21,10 @@ const (
 )
 
 // parseUserClaims verifies the signature of an access token issued by UserService.
-func parseUserClaims(t *testing.T, token string) *userSvc.AuthCustomClaims {
+func parseUserClaims(t *testing.T, token string) *auth.UserClaims {
 	t.Helper()
-	claims := &userSvc.AuthCustomClaims{}
-	parsed, err := jwt.ParseWithClaims(token, claims, func(*jwt.Token) (interface{}, error) {
-		return []byte(testJwtSecret), nil
-	})
-	if err != nil || !parsed.Valid {
+	claims, err := auth.ParseUser(token, testJwtSecret, testJwtIssuer)
+	if err != nil {
 		t.Fatalf("access token is invalid: %v", err)
 	}
 	return claims
@@ -108,9 +104,9 @@ func TestUserService_LoginUser(t *testing.T) {
 			expected: expected{errorCode: http.StatusUnauthorized},
 		},
 		{
-			name:     "username is case sensitive",
+			name:     "username is case-insensitive",
 			input:    input{Username: "ALICE", Password: "secret123"},
-			expected: expected{errorCode: http.StatusUnauthorized},
+			expected: expected{success: true},
 		},
 		{
 			name:     "rejects soft deleted user",
@@ -127,10 +123,7 @@ func TestUserService_LoginUser(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			initialTokens := f.UserQuery.CountRefreshTokens()
-			startTs, err := helpers.TimeNow()
-			if err != nil {
-				t.Fatal(err)
-			}
+			startTs := helpers.TimeNow()
 
 			got := f.Service.LoginUser(context.Background(), &userSvc.LoginUserIn{
 				Trace:    fixture.TestTrace(),
@@ -140,7 +133,7 @@ func TestUserService_LoginUser(t *testing.T) {
 			assertEqual(t, "LoginUser() success", tt.expected.success, got.Success)
 			assertEqual(t, "LoginUser() error code", tt.expected.errorCode, got.ErrorCode)
 
-			if !tt.expected.success {
+			if tt.expected.success == false {
 				assertEqual(t, "RefreshTokenCount", initialTokens, f.UserQuery.CountRefreshTokens())
 				assertEqual(t, "Token", "", got.Token)
 				assertEqual(t, "RefreshToken", "", got.RefreshToken)
@@ -157,7 +150,7 @@ func TestUserService_LoginUser(t *testing.T) {
 			assertEqual(t, "claims.Email", "alice@example.test", claims.Email)
 			assertEqual(t, "claims.Role", "User", claims.Role)
 			assertEqual(t, "claims.Issuer", testJwtIssuer, claims.Issuer)
-			assertWithin(t, "claims.ExpiresAt", startTs.Add(constants.AccessTTL), time.Unix(claims.ExpiresAt, 0), time.Minute)
+			assertWithin(t, "claims.ExpiresAt", startTs.Add(constants.AccessTTL), claims.ExpiresAt.Time, time.Minute)
 
 			assertEqual(t, "RefreshTokenCount", initialTokens+1, f.UserQuery.CountRefreshTokens())
 			stored := findTokenByRaw(f.UserQuery.FindRefreshTokensByUserID(alice.ID), got.RefreshToken)
@@ -231,9 +224,9 @@ func TestUserService_Register(t *testing.T) {
 			expected: expected{errorCode: http.StatusUnprocessableEntity},
 		},
 		{
-			name:     "duplicate email fails on the unique constraint without partial changes",
-			input:    input{Username: "new-user3", Email: "taken@test.com", Password: "helloWorld", FullName: "John Smith", UserRole: "User"},
-			expected: expected{errorCode: http.StatusInternalServerError},
+			name:     "rejects duplicate email without partial changes",
+			input:    input{Username: "new-user3", Email: "TAKEN@test.com", Password: "helloWorld", FullName: "John Smith", UserRole: "User"},
+			expected: expected{errorCode: http.StatusUnprocessableEntity},
 		},
 		{
 			name:     "username of a soft deleted user fails on the unique constraint",
@@ -245,10 +238,7 @@ func TestUserService_Register(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			initialCount := f.UserQuery.CountUsers()
-			startTs, err := helpers.TimeNow()
-			if err != nil {
-				t.Fatal(err)
-			}
+			startTs := helpers.TimeNow()
 
 			got := f.Service.Register(context.Background(), &userSvc.UserRegisterIn{
 				Trace:    fixture.TestTrace(),
@@ -261,7 +251,7 @@ func TestUserService_Register(t *testing.T) {
 			assertEqual(t, "Register() success", tt.expected.success, got.Success)
 			assertEqual(t, "Register() error code", tt.expected.errorCode, got.ErrorCode)
 
-			if !tt.expected.success {
+			if tt.expected.success == false {
 				assertEqual(t, "UserCount", initialCount, f.UserQuery.CountUsers())
 				return
 			}
@@ -349,7 +339,7 @@ func TestUserService_GetUser(t *testing.T) {
 			})
 			assertEqual(t, "UserCount", initialCount, f.UserQuery.CountUsers())
 
-			if !tt.expected.success {
+			if tt.expected.success == false {
 				assertNil(t, "GetUser() user", got.User)
 				assertFalse(t, "GetUser() success", got.Success)
 				assertEqual(t, "GetUser() error code", tt.expected.errorCode, got.ErrorCode)
@@ -370,8 +360,9 @@ func TestUserService_GetUser(t *testing.T) {
 
 func TestUserService_InsertFcmToken(t *testing.T) {
 	type expected struct {
-		success   bool
-		errorCode int
+		success     bool
+		errorCode   int
+		noOperation bool // token already stored: success, but nothing is written
 	}
 	type testCase struct {
 		name     string
@@ -407,6 +398,12 @@ func TestUserService_InsertFcmToken(t *testing.T) {
 			expected: expected{success: true},
 		},
 		{
+			name:     "storing a token the user already has is a no-op",
+			userID:   func(u []*model.User) uint { return u[0].ID },
+			token:    "fcm-token-1",
+			expected: expected{success: true, noOperation: true},
+		},
+		{
 			name:     "unknown user",
 			userID:   func(u []*model.User) uint { return 999999 },
 			token:    "fcm-token-3",
@@ -430,10 +427,7 @@ func TestUserService_InsertFcmToken(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			initialCount := f.UserQuery.CountFcmTokens()
 			userID := tt.userID(users)
-			startTs, err := helpers.TimeNow()
-			if err != nil {
-				t.Fatal(err)
-			}
+			startTs := helpers.TimeNow()
 
 			got := f.Service.InsertFcmToken(context.Background(), &userSvc.InsertFcmTokenIn{
 				Trace:  fixture.TestTrace(),
@@ -443,7 +437,12 @@ func TestUserService_InsertFcmToken(t *testing.T) {
 			assertEqual(t, "InsertFcmToken() success", tt.expected.success, got.Success)
 			assertEqual(t, "InsertFcmToken() error code", tt.expected.errorCode, got.ErrorCode)
 
-			if !tt.expected.success {
+			if tt.expected.success == false {
+				assertEqual(t, "FcmTokenCount", initialCount, f.UserQuery.CountFcmTokens())
+				return
+			}
+
+			if tt.expected.noOperation == true {
 				assertEqual(t, "FcmTokenCount", initialCount, f.UserQuery.CountFcmTokens())
 				return
 			}
@@ -500,9 +499,9 @@ func TestUserService_DeleteFcmTokenBulk(t *testing.T) {
 			expected:     expected{success: true, remainingForA: []string{"a2", "a3"}, remainingForB: []string{"b1"}},
 		},
 		{
-			name:     "deletes tokens across users",
+			name:     "does not delete another user's tokens",
 			tokens:   []string{"a3", "b1"},
-			expected: expected{success: true, remainingForA: []string{"a1", "a2"}, remainingForB: []string{}},
+			expected: expected{success: true, remainingForA: []string{"a1", "a2"}, remainingForB: []string{"b1"}},
 		},
 	}
 
@@ -526,12 +525,13 @@ func TestUserService_DeleteFcmTokenBulk(t *testing.T) {
 			})
 			if len(tt.deleteBefore) > 0 {
 				first := f.Service.DeleteFcmTokenBulk(context.Background(), &userSvc.DeleteFcmTokenBulkIn{
-					Trace: fixture.TestTrace(), Tokens: tt.deleteBefore,
+					Trace: fixture.TestTrace(), UserID: users[0].ID, Tokens: tt.deleteBefore,
 				})
 				assertTrue(t, "initial deletion succeeds", first.Success)
 			}
 			got := f.Service.DeleteFcmTokenBulk(context.Background(), &userSvc.DeleteFcmTokenBulkIn{
 				Trace:  fixture.TestTrace(),
+				UserID: users[0].ID,
 				Tokens: tt.tokens,
 			})
 			assertEqual(t, "DeleteFcmTokenBulk() success", tt.expected.success, got.Success)
@@ -612,7 +612,7 @@ func TestUserService_GetUserFcmToken(t *testing.T) {
 			assertEqual(t, "GetUserFcmToken() error code", tt.expected.errorCode, got.ErrorCode)
 			assertEqual(t, "FcmTokenCount", initialCount, f.UserQuery.CountFcmTokens())
 
-			if !tt.expected.success {
+			if tt.expected.success == false {
 				assertEqual(t, "GetUserFcmToken() tokens", 0, len(got.FcmTokens))
 				return
 			}
@@ -645,10 +645,7 @@ func TestUserService_Refresh(t *testing.T) {
 
 	f := fixture.NewUserFixture(t)
 
-	now, err := helpers.TimeNow()
-	if err != nil {
-		t.Fatal(err)
-	}
+	now := helpers.TimeNow()
 
 	// {{User table}}
 	// +----------------+-------------------+-----------+
@@ -662,6 +659,7 @@ func TestUserService_Refresh(t *testing.T) {
 		{Username: "alice", Email: "alice@test.com"},
 		{Username: "bob"},
 		{Username: "deleted-user", DeletedAt: new(now)},
+		{Username: "an-admin", Role: "Admin"},
 	})
 
 	// {{RefreshToken table}}
@@ -684,6 +682,7 @@ func TestUserService_Refresh(t *testing.T) {
 		{UserID: users[0].ID, Token: "sibling", Family: "fam-us"},
 		{UserID: users[1].ID, Token: "bob-token", Family: "fam-bo"},
 		{UserID: users[2].ID, Token: "deleted-token", Family: "fam-dl"},
+		{UserID: users[3].ID, Token: "admin-token", Family: "fam-ad"},
 	})
 
 	tests := []testCase{
@@ -693,11 +692,6 @@ func TestUserService_Refresh(t *testing.T) {
 			expected: expected{success: true},
 		},
 
-		{
-			name:     "reject invalid User ID",
-			input:    input{UserId: 999999, RefreshToken: "valid"},
-			expected: expected{errorCode: http.StatusNotFound},
-		},
 		{
 			name:     "replaying a consumed token revokes its whole family",
 			input:    input{UserId: int(users[0].ID), RefreshToken: "valid"},
@@ -729,14 +723,14 @@ func TestUserService_Refresh(t *testing.T) {
 			expected: expected{errorCode: http.StatusNotFound},
 		},
 		{
-			name:     "rejects a token owned by another user",
-			input:    input{UserId: int(users[0].ID), RefreshToken: "bob-token"},
+			name:     "rejects an admin's refresh token",
+			input:    input{UserId: int(users[3].ID), RefreshToken: "admin-token"},
 			expected: expected{errorCode: http.StatusNotFound},
 		},
 		{
-			name:     "soft deleted owner rolls the rotation back",
+			name:     "rejects a token whose owner is soft deleted",
 			input:    input{UserId: int(users[2].ID), RefreshToken: "deleted-token"},
-			expected: expected{errorCode: http.StatusInternalServerError},
+			expected: expected{errorCode: http.StatusNotFound},
 		},
 	}
 
@@ -745,14 +739,10 @@ func TestUserService_Refresh(t *testing.T) {
 
 			initialCount := f.UserQuery.CountRefreshTokens()
 			before := f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
-			startTs, err := helpers.TimeNow()
-			if err != nil {
-				t.Fatal(err)
-			}
+			startTs := helpers.TimeNow()
 
 			got := f.Service.Refresh(context.Background(), &userSvc.RefreshIn{
 				Trace:        fixture.TestTrace(),
-				UserId:       int(tt.input.UserId),
 				RefreshToken: tt.input.RefreshToken,
 			})
 			assertEqual(t, "Refresh() success", tt.expected.success, got.Success)
@@ -760,7 +750,7 @@ func TestUserService_Refresh(t *testing.T) {
 
 			after := f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
 
-			if !tt.expected.success {
+			if tt.expected.success == false {
 				assertEqual(t, "RefreshTokenCount", initialCount, f.UserQuery.CountRefreshTokens())
 				assertEqual(t, "AccessToken", "", got.AccessToken)
 				assertEqual(t, "RefreshToken", "", got.RefreshToken)
@@ -784,7 +774,7 @@ func TestUserService_Refresh(t *testing.T) {
 			}
 
 			assertEqual(t, "RefreshTokenCount", initialCount+1, f.UserQuery.CountRefreshTokens())
-			assertEqual(t, "ExpireIn", int(constants.RefreshTTL.Seconds()), got.ExpireIn)
+			assertEqual(t, "ExpireIn", int(constants.AccessTTL.Seconds()), got.ExpireIn)
 
 			claims := parseUserClaims(t, got.AccessToken)
 			assertEqual(t, "claims.ID", uint(tt.input.UserId), claims.ID)

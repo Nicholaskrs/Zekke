@@ -4,21 +4,31 @@ import (
 	"context"
 	"net/http"
 	"sync"
-	dto "template-go/base/base"
+	"template-go/base/dto"
 	"template-go/base/helpers"
 	"template-go/core/telemetry/logger"
 	"template-go/data/model"
 	permissionConst "template-go/modules/permission/permission"
 	permission "template-go/modules/permission/repository"
+	"time"
 )
 
 type PermissionAdminServiceImpl struct {
 	Repository permission.PermissionStorage
 	Logger     logger.Logger
 
-	mu    sync.RWMutex
-	cache map[string]map[string]bool
+	// The privilege cache maps privilege group -> privilege -> granted. It is
+	// invalidated in this process when privileges change, and expires after
+	// privilegeCacheTTL so other replicas pick up changes too.
+	mu              sync.RWMutex
+	cache           map[string]map[string]bool
+	cacheLoadedAt   time.Time
+	cacheGeneration uint64
 }
+
+// privilegeCacheTTL bounds how long another replica can serve privileges that were
+// changed elsewhere.
+const privilegeCacheTTL = time.Minute
 
 func NewPermissionAdminService(
 	repository permission.PermissionStorage,
@@ -76,7 +86,7 @@ func (i *PermissionAdminServiceImpl) ChangeAdminPrivilegeRole(ctx context.Contex
 		return resp
 	}
 
-	if !exists {
+	if exists == false {
 		resp.ErrorMessage = "PrivilegeGroup doesn't exist"
 		resp.ErrorCode = http.StatusBadRequest
 		return resp
@@ -134,6 +144,17 @@ func (i *PermissionAdminServiceImpl) InsertNewPrivilegeGroup(ctx context.Context
 	if isAllowed == false {
 		resp.ErrorMessage = "User has no permission"
 		resp.ErrorCode = http.StatusForbidden
+		return resp
+	}
+
+	exists, err := repo.CheckPrivilegeGroupExists(paramIn.PrivilegeGroup)
+	if err != nil {
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "InsertNewPrivilegeGroup(): fail to check if privilege group exists")
+		return resp
+	}
+	if exists == true {
+		resp.ErrorMessage = "PrivilegeGroup already exists"
+		resp.ErrorCode = http.StatusConflict
 		return resp
 	}
 
@@ -203,9 +224,31 @@ func (i *PermissionAdminServiceImpl) AssignPrivilegeToGroup(ctx context.Context,
 		return resp
 	}
 
-	if !exists {
+	if exists == false {
 		resp.ErrorMessage = "PrivilegeGroup doesn't exist"
 		resp.ErrorCode = http.StatusBadRequest
+		return resp
+	}
+
+	privilegeExists, err := repo.CheckPrivilegeExists(paramIn.PrivilegeCode)
+	if err != nil {
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "AssignPrivilegeToGroup(): fail to check if privilege exists")
+		return resp
+	}
+	if privilegeExists == false {
+		resp.ErrorMessage = "Privilege doesn't exist"
+		resp.ErrorCode = http.StatusBadRequest
+		return resp
+	}
+
+	alreadyAssigned, err := repo.CheckPrivilegeGroupPrivilegeExists(paramIn.TargetPrivilegeGroup, paramIn.PrivilegeCode)
+	if err != nil {
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "AssignPrivilegeToGroup(): fail to check existing assignment")
+		return resp
+	}
+	if alreadyAssigned == true {
+		resp.ErrorMessage = "Privilege is already assigned to the group"
+		resp.ErrorCode = http.StatusConflict
 		return resp
 	}
 
@@ -224,13 +267,10 @@ func (i *PermissionAdminServiceImpl) AssignPrivilegeToGroup(ctx context.Context,
 		return resp
 	}
 
+	// Invalidate before returning, so the caller's next request sees the change.
+	i.clearPrivilegeCache()
+
 	resp.Success = true
-
-	// Clearing privilege cache could fire and forget because it might be used so in this case we'll just fire and forget.
-	go func() {
-		i.clearPrivilegeCache()
-	}()
-
 	return resp
 }
 
@@ -293,6 +333,12 @@ func (i *PermissionAdminServiceImpl) CheckAdminGroupPrivilegeExists(ctx context.
 		return resp
 	}
 
+	if paramIn.PrivilegeGroup == "" {
+		resp.ErrorMessage = "PrivilegeGroup Empty"
+		resp.ErrorCode = http.StatusBadRequest
+		return resp
+	}
+
 	permissionRepo := i.Repository.NewPermissionRepositoryRead(ctx)
 
 	isAllowed, err := i.hasPrivilege(permissionRepo, paramIn.AdminPrivilegeGroup, permissionConst.PVCheckAdminGroupPrivilegeExists)
@@ -307,7 +353,7 @@ func (i *PermissionAdminServiceImpl) CheckAdminGroupPrivilegeExists(ctx context.
 		return resp
 	}
 
-	isExists, err := permissionRepo.CheckPrivilegeGroupExists(paramIn.AdminPrivilegeGroup)
+	isExists, err := permissionRepo.CheckPrivilegeGroupExists(paramIn.PrivilegeGroup)
 	if err != nil {
 		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "CheckAdminGroupPrivilegeExists(): failed to get check group privileges")
 		return resp
@@ -385,15 +431,16 @@ func (i *PermissionAdminServiceImpl) FilterPrivilegeGroup(ctx context.Context, p
 }
 
 // hasPrivilege reports whether the privilege is granted to the group.
-// It reads from the cache and loads it with the given repo on a cache miss.
+// It reads from the cache and loads it with the given repo on a miss or after the TTL.
 func (i *PermissionAdminServiceImpl) hasPrivilege(repo *permission.PermissionRepositoryRead, group, privilege string) (bool, error) {
 	// Fast path: read from the cache.
 	i.mu.RLock()
-	if i.cache != nil {
+	if i.cache != nil && time.Since(i.cacheLoadedAt) < privilegeCacheTTL {
 		allowed := i.cache[group][privilege]
 		i.mu.RUnlock()
 		return allowed, nil
 	}
+	generation := i.cacheGeneration
 	i.mu.RUnlock()
 
 	// Cache miss: load from the repository.
@@ -401,21 +448,25 @@ func (i *PermissionAdminServiceImpl) hasPrivilege(repo *permission.PermissionRep
 	if err != nil {
 		return false, err
 	}
-	// Only one concurrent initializer publishes the cache.
+
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	if i.cache == nil {
+	// Publish only if the cache was not invalidated while loading. Otherwise this load
+	// may have read the data from before the change and would bring the stale data back.
+	if i.cacheGeneration == generation {
 		i.cache = privileges
+		i.cacheLoadedAt = time.Now()
 	}
-	return i.cache[group][privilege], nil
+	return privileges[group][privilege], nil
 }
 
-// clearPrivilegeCache invalidates the privilege cache by setting it to nil.
-// The next call to hasPrivilege will reload the data from the database and repopulate the cache.
+// clearPrivilegeCache invalidates the privilege cache. The next call to hasPrivilege
+// reloads the data from the database, and loads already in flight are discarded.
 func (i *PermissionAdminServiceImpl) clearPrivilegeCache() {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	i.cache = nil
+	i.cacheGeneration++
 }
 
 func (i *PermissionAdminServiceImpl) FilterPrivilegeGroupPrivileges(

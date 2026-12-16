@@ -2,6 +2,7 @@ package database
 
 import (
 	"fmt"
+	"template-go/base/constants"
 	"template-go/base/helpers"
 	"template-go/core/telemetry/logger"
 	"template-go/data/model"
@@ -37,7 +38,7 @@ func initSeeder(DB *gorm.DB, password string, log logger.Logger) (err error) {
 			"FilterPrivilege",
 		}
 
-		superUserGroup := "SuperUser"
+		superUserGroup := constants.SuperUserPrivilegeGroup
 		superUserUsername := "superuser"
 
 		for _, p := range privileges {
@@ -70,17 +71,14 @@ func initSeeder(DB *gorm.DB, password string, log logger.Logger) (err error) {
 			return fmt.Errorf("hash password: %w", err)
 		}
 
-		now, err := helpers.TimeNow()
-		if err != nil {
-			return fmt.Errorf("time now: %w", err)
-		}
+		now := helpers.TimeNow()
 		user := model.User{
 			ExternalID: uuid.NewString(),
 			Username:   superUserUsername,
 			Email:      "superuser@admin.com",
 			Password:   hashed,
 			FullName:   "Super User",
-			Role:       "Admin",
+			Role:       constants.RoleAdmin,
 			Timestamp: &model.Timestamp{
 				CreatedTs:     now,
 				LastUpdatedTs: now,

@@ -1,6 +1,7 @@
 package permission
 
 import (
+	"context"
 	"net/http"
 	"template-go/api"
 	adminApi "template-go/api/admin"
@@ -9,7 +10,6 @@ import (
 	"template-go/util/logtrace"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
 type PermissionAdminHandler struct {
@@ -29,12 +29,7 @@ func (h *PermissionAdminHandler) CreatePrivilegeGroup(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.CreatePrivilegeGroupReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "privilege group", constants.MethodCreate, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "privilege group", constants.MethodCreate, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "privilege group", constants.MethodCreate, &request, err, trace.TraceId)
 		return
 	}
 
@@ -43,7 +38,10 @@ func (h *PermissionAdminHandler) CreatePrivilegeGroup(c *gin.Context) {
 	privilegeGroup := c.GetString(constants.ContextAdminPrivilegeGroup)
 
 	// Call service
-	privilegeOut := h.PermissionAdminService.InsertNewPrivilegeGroup(c,
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
+	defer cancel()
+
+	privilegeOut := h.PermissionAdminService.InsertNewPrivilegeGroup(ctx,
 		&permissionSvc.InsertNewPrivilegeGroupIn{
 			Trace:               trace,
 			UserAdminId:         userID,
@@ -51,14 +49,13 @@ func (h *PermissionAdminHandler) CreatePrivilegeGroup(c *gin.Context) {
 			PrivilegeGroup:      request.PrivilegeGroup,
 			Description:         request.Description,
 		})
-	if !privilegeOut.BaseOut.Success {
+	if privilegeOut.BaseOut.Success == false {
 		api.ReturnResponse(c, "privilege group", constants.MethodCreate, response, privilegeOut.BaseOut.ErrorMessage, privilegeOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
 
 	// Send response
 	api.ReturnResponse(c, "privilege group", constants.MethodCreate, response, "", http.StatusOK, trace.TraceId)
-
 }
 
 func (h *PermissionAdminHandler) AssignPrivilegeToGroup(c *gin.Context) {
@@ -66,12 +63,7 @@ func (h *PermissionAdminHandler) AssignPrivilegeToGroup(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.AssignPrivilegeToGroupReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "assign privilege to privilege group", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "assign privilege to privilege group", constants.MethodNull, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "assign privilege to privilege group", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
 
@@ -80,7 +72,10 @@ func (h *PermissionAdminHandler) AssignPrivilegeToGroup(c *gin.Context) {
 	privilegeGroup := c.GetString(constants.ContextAdminPrivilegeGroup)
 
 	// Call service
-	privilegeOut := h.PermissionAdminService.AssignPrivilegeToGroup(c,
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
+	defer cancel()
+
+	privilegeOut := h.PermissionAdminService.AssignPrivilegeToGroup(ctx,
 		&permissionSvc.AssignPrivilegeToGroupIn{
 			Trace:                trace,
 			UserAdminId:          userID,
@@ -88,14 +83,13 @@ func (h *PermissionAdminHandler) AssignPrivilegeToGroup(c *gin.Context) {
 			TargetPrivilegeGroup: request.PrivilegeGroup,
 			PrivilegeCode:        request.PrivilegeCode,
 		})
-	if !privilegeOut.BaseOut.Success {
+	if privilegeOut.BaseOut.Success == false {
 		api.ReturnResponse(c, "assign privilege to privilege group", constants.MethodNull, response, privilegeOut.BaseOut.ErrorMessage, privilegeOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
 
 	// Send response
 	api.ReturnResponse(c, "assign privilege to privilege group", constants.MethodNull, response, "", http.StatusOK, trace.TraceId)
-
 }
 
 func (h *PermissionAdminHandler) FilterAdminGroup(c *gin.Context) {
@@ -103,12 +97,7 @@ func (h *PermissionAdminHandler) FilterAdminGroup(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.FilterAdminGroupReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "privilege group", constants.MethodGet, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "privilege group", constants.MethodGet, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "privilege group", constants.MethodGet, &request, err, trace.TraceId)
 		return
 	}
 
@@ -117,7 +106,10 @@ func (h *PermissionAdminHandler) FilterAdminGroup(c *gin.Context) {
 	privilegeGroup := c.GetString(constants.ContextAdminPrivilegeGroup)
 
 	// Call service
-	privilegeOut := h.PermissionAdminService.FilterPrivilegeGroup(c,
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
+	defer cancel()
+
+	privilegeOut := h.PermissionAdminService.FilterPrivilegeGroup(ctx,
 		&permissionSvc.FilterPrivilegeGroupIn{
 			Trace:               trace,
 			AdminUserId:         userID,
@@ -125,7 +117,7 @@ func (h *PermissionAdminHandler) FilterAdminGroup(c *gin.Context) {
 			Page:                request.Page,
 			Limit:               request.GetLimit(),
 		})
-	if !privilegeOut.BaseOut.Success {
+	if privilegeOut.BaseOut.Success == false {
 		api.ReturnResponse(c, "privilege group", constants.MethodGet, response, privilegeOut.BaseOut.ErrorMessage, privilegeOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -137,7 +129,6 @@ func (h *PermissionAdminHandler) FilterAdminGroup(c *gin.Context) {
 
 	// Send response
 	api.ReturnResponse(c, "privilege group", constants.MethodGet, response, "", http.StatusOK, trace.TraceId)
-
 }
 
 func (h *PermissionAdminHandler) AssignAdminUserToPrivilegeGroup(c *gin.Context) {
@@ -145,12 +136,7 @@ func (h *PermissionAdminHandler) AssignAdminUserToPrivilegeGroup(c *gin.Context)
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.AssignAdminUserToPrivilegeGroupReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "assign privilege to user", constants.MethodNull, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "assign privilege to user", constants.MethodFetch, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "assign privilege group to user", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
 
@@ -159,7 +145,10 @@ func (h *PermissionAdminHandler) AssignAdminUserToPrivilegeGroup(c *gin.Context)
 	privilegeGroup := c.GetString(constants.ContextAdminPrivilegeGroup)
 
 	// Call service
-	privilegeOut := h.PermissionAdminService.ChangeAdminPrivilegeRole(c,
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
+	defer cancel()
+
+	privilegeOut := h.PermissionAdminService.ChangeAdminPrivilegeRole(ctx,
 		&permissionSvc.ChangeAdminPrivilegeRoleIn{
 			Trace:               trace,
 			UserAdminId:         userID,
@@ -167,14 +156,13 @@ func (h *PermissionAdminHandler) AssignAdminUserToPrivilegeGroup(c *gin.Context)
 			TargetUserID:        request.TargetUserID,
 			NewPrivilegeGroup:   request.NewPrivilegeGroup,
 		})
-	if !privilegeOut.BaseOut.Success {
-		api.ReturnResponse(c, "assign privilege to privilege group", constants.MethodNull, response, privilegeOut.BaseOut.ErrorMessage, privilegeOut.BaseOut.ErrorCode, trace.TraceId)
+	if privilegeOut.BaseOut.Success == false {
+		api.ReturnResponse(c, "assign privilege group to user", constants.MethodNull, response, privilegeOut.BaseOut.ErrorMessage, privilegeOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
 
 	// Send response
-	api.ReturnResponse(c, "assign privilege to privilege group", constants.MethodNull, response, "", http.StatusOK, trace.TraceId)
-
+	api.ReturnResponse(c, "assign privilege group to user", constants.MethodNull, response, "", http.StatusOK, trace.TraceId)
 }
 
 func (h *PermissionAdminHandler) FilterPrivilegeGroupPrivileges(c *gin.Context) {
@@ -182,12 +170,7 @@ func (h *PermissionAdminHandler) FilterPrivilegeGroupPrivileges(c *gin.Context) 
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.FilterPrivilegeGroupPrivilegesReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		ve, ok := err.(validator.ValidationErrors)
-		if !ok {
-			api.ReturnInternalServerError(c, "privilege", constants.MethodGet, err, trace.TraceId)
-			return
-		}
-		api.ReturnValidationError(c, "privilege", constants.MethodGet, &request, ve, trace.TraceId)
+		api.ReturnBindError(c, "privilege", constants.MethodGet, &request, err, trace.TraceId)
 		return
 	}
 
@@ -196,7 +179,10 @@ func (h *PermissionAdminHandler) FilterPrivilegeGroupPrivileges(c *gin.Context) 
 	privilegeGroup := c.GetString(constants.ContextAdminPrivilegeGroup)
 
 	// Call service
-	privilegeOut := h.PermissionAdminService.FilterPrivilegeGroupPrivileges(c,
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
+	defer cancel()
+
+	privilegeOut := h.PermissionAdminService.FilterPrivilegeGroupPrivileges(ctx,
 		&permissionSvc.FilterPrivilegeGroupPrivilegesIn{
 			Trace:               trace,
 			AdminUserId:         userID,
@@ -205,8 +191,8 @@ func (h *PermissionAdminHandler) FilterPrivilegeGroupPrivileges(c *gin.Context) 
 			Limit:               request.GetLimit(),
 			PrivilegeGroup:      request.PrivilegeGroup,
 		})
-	if !privilegeOut.BaseOut.Success {
-		api.ReturnResponse(c, "privilege group", constants.MethodGet, response, privilegeOut.BaseOut.ErrorMessage, privilegeOut.BaseOut.ErrorCode, trace.TraceId)
+	if privilegeOut.BaseOut.Success == false {
+		api.ReturnResponse(c, "privilege", constants.MethodGet, response, privilegeOut.BaseOut.ErrorMessage, privilegeOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
 
@@ -216,6 +202,5 @@ func (h *PermissionAdminHandler) FilterPrivilegeGroupPrivileges(c *gin.Context) 
 	response.Page = request.Page
 
 	// Send response
-	api.ReturnResponse(c, "privilege group", constants.MethodGet, response, "", http.StatusOK, trace.TraceId)
-
+	api.ReturnResponse(c, "privilege", constants.MethodGet, response, "", http.StatusOK, trace.TraceId)
 }

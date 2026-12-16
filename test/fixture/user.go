@@ -114,13 +114,10 @@ type RefreshTokenRow struct {
 // SeedRefreshToken creates one refresh token.
 func (u *UserFixture) SeedRefreshToken(t *testing.T, row RefreshTokenRow) *model.RefreshToken {
 	t.Helper()
-	currTime, err := helpers.TimeNow()
-	if err != nil {
-		currTime = time.Now()
-	}
+	currTime := helpers.TimeNow()
 
 	expireAt := row.ExpireAt
-	if expireAt.IsZero() {
+	if expireAt.IsZero() == true {
 		expireAt = currTime.Add(time.Hour)
 	}
 
@@ -166,10 +163,7 @@ type FcmTokenRow struct {
 func (u *UserFixture) SeedFcmTokens(t *testing.T, rows []FcmTokenRow) []*model.FcmToken {
 	t.Helper()
 
-	currTime, err := helpers.TimeNow()
-	if err != nil {
-		currTime = time.Now()
-	}
+	currTime := helpers.TimeNow()
 	tokens := make([]*model.FcmToken, 0, len(rows))
 	for _, row := range rows {
 		token := &model.FcmToken{
@@ -204,10 +198,7 @@ func (u *UserFixture) SeedAdminPrivilegeGroup(t *testing.T, userID uint, group s
 func (u *UserFixture) SeedRole(t *testing.T, code string) {
 	t.Helper()
 
-	currTime, err := helpers.TimeNow()
-	if err != nil {
-		currTime = time.Now()
-	}
+	currTime := helpers.TimeNow()
 	mustCreate(t, u.db, &model.Role{
 		Code:        code,
 		Description: code,

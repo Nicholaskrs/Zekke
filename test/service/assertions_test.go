@@ -8,7 +8,7 @@ import (
 
 func assertEqual[T any](t *testing.T, name string, want, got T) {
 	t.Helper()
-	if !reflect.DeepEqual(want, got) {
+	if reflect.DeepEqual(want, got) == false {
 		t.Fatalf("%s = %#v, want %#v", name, got, want)
 	}
 }
@@ -22,28 +22,28 @@ func assertNotEmpty(t *testing.T, name, got string) {
 
 func assertNil(t *testing.T, name string, v any) {
 	t.Helper()
-	if !isNil(v) {
+	if isNil(v) == false {
 		t.Fatalf("%s expected nil, got %#v", name, v)
 	}
 }
 
 func assertTrue(t *testing.T, name string, v bool) {
 	t.Helper()
-	if !v {
+	if v == false {
 		t.Fatalf("%s expected true, got false", name)
 	}
 }
 
 func assertFalse(t *testing.T, name string, v bool) {
 	t.Helper()
-	if v {
+	if v == true {
 		t.Fatalf("%s expected false, got true", name)
 	}
 }
 
 func assertNotZero[T any](t *testing.T, name string, got T) {
 	t.Helper()
-	if reflect.ValueOf(&got).Elem().IsZero() {
+	if reflect.ValueOf(&got).Elem().IsZero() == true {
 		t.Errorf("%s: expected non-zero value, got zero value (%#v)", name, got)
 	}
 }
@@ -62,7 +62,7 @@ func isNil(v any) bool {
 
 func assertTimeAfter(t *testing.T, name string, want, got time.Time) {
 	t.Helper()
-	if !got.After(want) {
+	if got.After(want) == false {
 		t.Fatalf("%s = %v, want after %v", name, got, want)
 	}
 }

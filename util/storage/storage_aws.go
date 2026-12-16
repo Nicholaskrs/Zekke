@@ -5,7 +5,7 @@ import (
 	"io"
 	"path"
 	"strings"
-	logger2 "template-go/core/telemetry/logger"
+	"template-go/core/telemetry/logger"
 	"template-go/util/logtrace"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -17,7 +17,7 @@ import (
 var _ Storage = (*AwsStorage)(nil)
 
 type AwsStorage struct {
-	logger   logger2.Logger
+	logger   logger.Logger
 	bucket   string
 	basePath string
 	baseUrl  string
@@ -40,7 +40,7 @@ func NewAwsStorage(region string, bucket string, basePath string, baseUrl string
 	client := s3.NewFromConfig(cfg)
 
 	return &AwsStorage{
-		logger:   logger2.NewZerologLogger("AwsStorage"),
+		logger:   logger.NewZerologLogger("AwsStorage"),
 		bucket:   bucket,
 		basePath: basePath,
 		baseUrl:  baseUrl,

@@ -85,3 +85,11 @@ func (p *PermissionFixture) SeedUserPrivilegeGroup(t *testing.T, userID uint, gr
 	mustCreate(t, p.db, userGroup, "user privilege group")
 	return userGroup
 }
+
+// SeedPrivilege creates a privilege that can be assigned to groups.
+func (p *PermissionFixture) SeedPrivilege(t *testing.T, code string) *model.Privilege {
+	t.Helper()
+	privilege := &model.Privilege{Privilege: code}
+	mustCreate(t, p.db, privilege, "privilege")
+	return privilege
+}

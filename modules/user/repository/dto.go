@@ -1,6 +1,6 @@
 package user
 
-import dto "template-go/base/base"
+import "template-go/base/dto"
 
 type FilterUser struct {
 	dto.PaginateIn

@@ -24,10 +24,11 @@ func (r *PermissionRepositoryRead) GetPrivilegeGroupPrivileges() (
 	if err != nil {
 		return nil, helpers.Wrap(err)
 	}
+	defer rows.Close()
 
 	privilegesByRole := make(map[string]map[string]bool)
 
-	for rows.Next() {
+	for rows.Next() == true {
 		var privilegeGroupCode, privilegeCode string
 		if err = rows.Scan(&privilegeGroupCode, &privilegeCode); err != nil {
 			return nil, helpers.Wrap(err)
@@ -37,6 +38,9 @@ func (r *PermissionRepositoryRead) GetPrivilegeGroupPrivileges() (
 		}
 
 		privilegesByRole[privilegeGroupCode][privilegeCode] = true
+	}
+	if err = rows.Err(); err != nil {
+		return nil, helpers.Wrap(err)
 	}
 
 	return privilegesByRole, nil
@@ -55,7 +59,7 @@ func (r *PermissionRepositoryRead) GetUserPrivilegeGroup(userId int) (
 		Scan(&privilegeGroupCode).Error
 
 	if err != nil {
-		return "", err
+		return "", helpers.Wrap(err)
 	}
 
 	return privilegeGroupCode, nil
@@ -73,33 +77,46 @@ func (r *PermissionRepositoryRead) CheckPrivilegeGroupExists(privilegeGroup stri
 		Count(&count).Error
 
 	if err != nil {
-		return false, err
+		return false, helpers.Wrap(err)
 	}
 
 	return count > 0, nil
 }
 
-// CheckPrivilegeExists returns true if the privilege  exists.
-func (r *PermissionRepositoryRead) CheckPrivilegeExists(privilegeGroup string) (
+// CheckPrivilegeExists returns true if the privilege exists.
+func (r *PermissionRepositoryRead) CheckPrivilegeExists(privilege string) (
 	bool,
 	error,
 ) {
 	var count int64
 	err := r.transaction.
 		Model(&model.Privilege{}).
-		Where("privilege = ?", privilegeGroup).
+		Where("privilege = ?", privilege).
 		Count(&count).Error
 
 	if err != nil {
-		return false, err
+		return false, helpers.Wrap(err)
 	}
 
 	return count > 0, nil
 }
 
+// CheckPrivilegeGroupPrivilegeExists returns true if the privilege is already assigned to the group.
+func (r *PermissionRepositoryRead) CheckPrivilegeGroupPrivilegeExists(privilegeGroup, privilege string) (bool, error) {
+	var count int64
+	if err := r.transaction.
+		Model(&model.PrivilegeGroupPrivilege{}).
+		Where("privilege_group_code = ?", privilegeGroup).
+		Where("privilege = ?", privilege).
+		Count(&count).Error; err != nil {
+		return false, helpers.Wrap(err)
+	}
+	return count > 0, nil
+}
+
 func (r *PermissionRepositoryRead) applyFilterPrivilegeGroup(filter FilterPrivilegeGroup, query *gorm.DB) *gorm.DB {
 	if filter.CodeStartWith != "" {
-		query = query.Where("code ", "LIKE", filter.CodeStartWith+"%")
+		query = query.Where("code LIKE ?", helpers.EscapeLike(filter.CodeStartWith)+"%")
 	}
 	return query
 

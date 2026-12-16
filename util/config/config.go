@@ -3,7 +3,9 @@ package config
 import (
 	"fmt"
 	"os"
+	"strings"
 
+	"github.com/rs/zerolog"
 	"github.com/spf13/viper"
 )
 
@@ -15,6 +17,7 @@ type Config struct {
 	DbPort                      string `mapstructure:"DB_PORT"`
 	DbDriver                    string `mapstructure:"DB_DRIVER"`
 	DbTimezone                  string `mapstructure:"DB_TIMEZONE"`
+	DbSslMode                   string `mapstructure:"DB_SSLMODE"`
 	DbMaxOpenConns              int    `mapstructure:"DB_MAX_OPEN_CONNS"`
 	DbMaxIdleConns              int    `mapstructure:"DB_MAX_IDLE_CONNS"`
 	RedisAddr                   string `mapstructure:"REDIS_ADDR"`
@@ -26,8 +29,10 @@ type Config struct {
 	ApiKey                      string `mapstructure:"API_KEY"`
 	SeedAdminPassword           string `mapstructure:"SEED_ADMIN_PASSWORD"`
 	HostDomain                  string `mapstructure:"HOST_DOMAIN"`
+	TrustedProxies              string `mapstructure:"TRUSTED_PROXIES"`
 	ServerPort                  string `mapstructure:"SERVER_PORT"`
 	LogType                     string `mapstructure:"LOG_TYPE"`
+	LogLevel                    string `mapstructure:"LOG_LEVEL"`
 	StorageRegion               string `mapstructure:"STORAGE_REGION"`
 	StorageBucket               string `mapstructure:"STORAGE_BUCKET"`
 	StorageBasePath             string `mapstructure:"STORAGE_BASE_PATH"`
@@ -44,7 +49,7 @@ func LoadConfig(path string) (config Config, err error) {
 	v.AutomaticEnv()
 
 	if err = v.ReadInConfig(); err != nil {
-		if _, ok := err.(viper.ConfigFileNotFoundError); ok {
+		if _, ok := err.(viper.ConfigFileNotFoundError); ok == true {
 			return config, fmt.Errorf(
 				"config.env not found in %q: copy config.env.example to config.env and fill in the values",
 				path,
@@ -54,8 +59,77 @@ func LoadConfig(path string) (config Config, err error) {
 	}
 
 	err = v.Unmarshal(&config)
-	if password, ok := os.LookupEnv("SEED_ADMIN_PASSWORD"); ok {
+	if password, ok := os.LookupEnv("SEED_ADMIN_PASSWORD"); ok == true {
 		config.SeedAdminPassword = password
 	}
 	return config, err
+}
+
+const (
+	minJwtSecretLength = 32
+	minApiKeyLength    = 16
+)
+
+// ValidateSecrets reports an error when the JWT secret or API key is missing or
+// too short. The server refuses to start with such values. Which value to use is
+// up to the operator; production should use a long random secret.
+func (c Config) ValidateSecrets() error {
+	if err := validateSecret("JWT_SECRET", c.JwtSecret, minJwtSecretLength); err != nil {
+		return err
+	}
+	return validateSecret("API_KEY", c.ApiKey, minApiKeyLength)
+}
+
+func validateSecret(name, value string, minLength int) error {
+	switch {
+	case value == "":
+		return fmt.Errorf("%s is not set", name)
+	case len(value) < minLength:
+		return fmt.Errorf("%s must be at least %d characters long", name, minLength)
+	}
+	return nil
+}
+
+// AllowedOrigins returns the CORS origins listed in HOST_DOMAIN (comma-separated).
+func (c Config) AllowedOrigins() []string {
+	var origins []string
+	for _, origin := range strings.Split(c.HostDomain, ",") {
+		if origin = strings.TrimSpace(origin); origin != "" {
+			origins = append(origins, strings.TrimRight(origin, "/"))
+		}
+	}
+	return origins
+}
+
+// PostgresSslMode returns DB_SSLMODE, defaulting to "require" so connections are
+// encrypted unless explicitly disabled (for example for a local database).
+func (c Config) PostgresSslMode() string {
+	if c.DbSslMode == "" {
+		return "require"
+	}
+	return c.DbSslMode
+}
+
+// ZerologLevel returns the configured LOG_LEVEL, defaulting to info.
+func (c Config) ZerologLevel() (zerolog.Level, error) {
+	if c.LogLevel == "" {
+		return zerolog.InfoLevel, nil
+	}
+	level, err := zerolog.ParseLevel(strings.ToLower(c.LogLevel))
+	if err != nil {
+		return zerolog.NoLevel, fmt.Errorf("LOG_LEVEL %q is not a valid level", c.LogLevel)
+	}
+	return level, nil
+}
+
+// TrustedProxyList returns the proxies (IPs or CIDRs) in TRUSTED_PROXIES whose
+// X-Forwarded-For header is trusted for the client IP. Empty means trust none.
+func (c Config) TrustedProxyList() []string {
+	var proxies []string
+	for _, proxy := range strings.Split(c.TrustedProxies, ",") {
+		if proxy = strings.TrimSpace(proxy); proxy != "" {
+			proxies = append(proxies, proxy)
+		}
+	}
+	return proxies
 }

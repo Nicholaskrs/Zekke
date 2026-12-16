@@ -2,22 +2,21 @@ package firebase
 
 import (
 	"context"
-	"log"
-	logger2 "template-go/core/telemetry/logger"
+	"template-go/core/telemetry/logger"
 	"template-go/util/logtrace"
 
-	firebase "firebase.google.com/go"
-	"firebase.google.com/go/messaging"
+	firebase "firebase.google.com/go/v4"
+	"firebase.google.com/go/v4/messaging"
 	"google.golang.org/api/option"
 )
 
 func NewFirebaseClient(serviceAccountKeyPath string) *Client {
-	zerologLogger := logger2.NewZerologLogger("FirebaseClient")
+	zerologLogger := logger.NewZerologLogger("FirebaseClient")
 	trc := &logtrace.LogTrace{TraceId: "FirebaseClient"}
-	opt := option.WithCredentialsFile(serviceAccountKeyPath)
+	opt := option.WithAuthCredentialsFile(option.ServiceAccount, serviceAccountKeyPath)
 	app, err := firebase.NewApp(context.Background(), nil, opt)
 	if err != nil {
-		log.Fatalf("error initializing app: %v", err)
+		zerologLogger.FatalErr(trc, err).Msg("error initializing firebase app")
 	}
 
 	// Get a reference to the messaging client
@@ -33,7 +32,7 @@ func NewFirebaseClient(serviceAccountKeyPath string) *Client {
 
 type Client struct {
 	client *messaging.Client
-	logger logger2.Logger
+	logger logger.Logger
 }
 
 type Sender interface {

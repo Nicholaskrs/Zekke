@@ -2,15 +2,20 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"template-go/base/helpers"
 	"template-go/core"
 	"template-go/core/database"
 	"template-go/core/telemetry/logger"
 	"template-go/core/telemetry/metric"
 	"template-go/core/telemetry/trace"
+	"template-go/server/middleware"
 	routes "template-go/server/router"
 	"template-go/util/config"
 	"time"
@@ -26,7 +31,11 @@ func main() {
 		log.Fatal("cannot load config:", err)
 	}
 
-	zerolog.SetGlobalLevel(zerolog.DebugLevel)
+	level, err := loadConfig.ZerologLevel()
+	if err != nil {
+		log.Fatal("invalid configuration: ", err)
+	}
+	zerolog.SetGlobalLevel(level)
 	logger := logger.NewZerologLogger("Main")
 
 	// Handle CLI subcommands: go run main.go  migrate | seed | migrate seed
@@ -38,44 +47,108 @@ func main() {
 		return
 	}
 
-	ctx := context.Background()
-	shutdown, err := trace.Init(ctx, loadConfig)
-	if err != nil {
-		log.Fatal(err)
+	if err := runServer(loadConfig, logger); err != nil {
+		logger.ErrorNoTrace().Msg(err.Error())
+		os.Exit(1)
 	}
-	defer shutdown(ctx)
+}
+
+// shutdownTimeout bounds how long in-flight requests get to finish on shutdown.
+const shutdownTimeout = 15 * time.Second
+
+// runServer starts the HTTP server and shuts it down gracefully on SIGINT/SIGTERM,
+// letting in-flight requests finish and flushing traces before returning.
+func runServer(loadConfig config.Config, logger logger.Logger) error {
+	if err := loadConfig.ValidateSecrets(); err != nil {
+		return fmt.Errorf("insecure configuration: %w", err)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	shutdownTracing, err := trace.Init(ctx, loadConfig)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		flushCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := shutdownTracing(flushCtx); err != nil {
+			logger.ErrorNoTrace().Msg("trace shutdown: " + err.Error())
+		}
+	}()
 
 	metricsHandler, err := metric.Init(ctx, loadConfig)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 
 	db := database.NewEngine(&loadConfig).SetupModels(logger, &loadConfig)
+	if sqlDB, err := db.DB(); err == nil {
+		defer sqlDB.Close()
+	}
 
 	router := gin.New()
+	// By default gin trusts X-Forwarded-For from any peer, so clients could spoof
+	// their IP and escape per-IP rate limits. Trust only the configured proxies.
+	if err := router.SetTrustedProxies(loadConfig.TrustedProxyList()); err != nil {
+		return fmt.Errorf("invalid TRUSTED_PROXIES: %w", err)
+	}
 	router.Use(trace.GinHandler)
 	router.Use(logger.RouterLogger())
 	router.Use(metric.GinMiddleware())
+	// Registered after the logger and metrics so a recovered panic is still
+	// recorded by them as a 500 response.
+	router.Use(middleware.Recovery(logger))
 
-	// TODO: Before deploying to production, set AllowAllOrigins to false
-	// and configure HOST_DOMAIN with a comma-separated list of allowed
-	// frontend origins, e.g. "https://example.com,https://admin.example.com".
-	// AllowAllOrigins + AllowCredentials allows credentialed requests from any origin.
-	router.Use(cors.New(cors.Config{
-		AllowAllOrigins: true,
-		//AllowOrigins:     strings.Split(loadConfig.HostDomain, ","),
-		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Authorization", "Content-Type"},
-		ExposeHeaders:    []string{"Content-Length", "Set-Cookie"},
-		AllowCredentials: true,
-		MaxAge:           12 * time.Hour,
-	}))
+	// CORS is only enabled for the origins listed in HOST_DOMAIN. Authentication uses
+	// the Authorization header (no cookies), so credentials are not allowed.
+	if origins := loadConfig.AllowedOrigins(); len(origins) > 0 {
+		router.Use(cors.New(cors.Config{
+			AllowOrigins:     origins,
+			AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+			AllowHeaders:     []string{"Origin", "Authorization", "Content-Type"},
+			ExposeHeaders:    []string{"Content-Length"},
+			AllowCredentials: false,
+			MaxAge:           12 * time.Hour,
+		}))
+	} else {
+		logger.WarnNoTrace().Msg("HOST_DOMAIN is empty: cross-origin browser requests are not allowed")
+	}
 
 	deps := core.InitClient(loadConfig, db)
 
 	routes.RegisterRoutes(router, deps)
 	metric.RegisterRoutes(router, metricsHandler, loadConfig)
-	router.Run(loadConfig.ServerPort)
+
+	server := &http.Server{
+		Addr:              loadConfig.ServerPort,
+		Handler:           router,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	serveErr := make(chan error, 1)
+	go func() {
+		logger.InfoNoTrace().Msg("listening on " + loadConfig.ServerPort)
+		serveErr <- server.ListenAndServe()
+	}()
+
+	select {
+	case err := <-serveErr:
+		if errors.Is(err, http.ErrServerClosed) == false {
+			return fmt.Errorf("http server: %w", err)
+		}
+		return nil
+	case <-ctx.Done():
+		logger.InfoNoTrace().Msg("shutting down")
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("http server shutdown: %w", err)
+	}
+	return nil
 }
 
 // runCommands handles one-off DB operations (migrate/seed) without booting

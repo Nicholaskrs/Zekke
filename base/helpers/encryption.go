@@ -7,11 +7,41 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 
 	"golang.org/x/crypto/argon2"
 )
+
+// hashSlots caps how many argon2 hashes run at once. Each one allocates 64 MiB, so
+// unbounded concurrent logins could exhaust memory.
+var hashSlots = make(chan struct{}, max(1, runtime.NumCPU()))
+
+func argon2IDKey(password, salt []byte, time, memory uint32, threads uint8, keyLen uint32) []byte {
+	hashSlots <- struct{}{}
+	defer func() { <-hashSlots }()
+	return argon2.IDKey(password, salt, time, memory, threads, keyLen)
+}
+
+var (
+	dummyHashOnce sync.Once
+	dummyHash     string
+)
+
+// VerifyDummyPassword spends the same time as VerifyPassword against a real hash.
+// Call it when the user does not exist, so response timing does not reveal which
+// usernames exist.
+func VerifyDummyPassword(password string) {
+	dummyHashOnce.Do(func() {
+		hash, err := HashPassword("dummy-password-for-timing")
+		if err == nil {
+			dummyHash = hash
+		}
+	})
+	VerifyPassword(password, dummyHash)
+}
 
 func HashPassword(password string) (string, error) {
 	salt := make([]byte, 16)
@@ -20,7 +50,7 @@ func HashPassword(password string) (string, error) {
 		return "", err
 	}
 
-	hash := argon2.IDKey(
+	hash := argon2IDKey(
 		[]byte(password),
 		salt,
 		1,
@@ -78,7 +108,7 @@ func VerifyPassword(password, encodedHash string) bool {
 		return false
 	}
 
-	actualHash := argon2.IDKey(
+	actualHash := argon2IDKey(
 		[]byte(password),
 		salt,
 		uint32(iterations),

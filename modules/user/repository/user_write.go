@@ -20,9 +20,8 @@ type UserRepositoryWrite struct {
 func (w *UserRepositoryWrite) Commit(ctx context.Context) error {
 	ctx, span := trace.Tracer("Zekke").Start(ctx, "UserCommitTx")
 	defer span.End()
-	transaction := w.transaction.Commit()
-	if transaction.Error != nil {
-		return transaction.Error
+	if err := w.transaction.Commit().Error; err != nil {
+		return helpers.Wrap(err)
 	}
 	return nil
 }
@@ -34,18 +33,6 @@ func (w *UserRepositoryWrite) Rollback(ctx context.Context) {
 	w.transaction.Rollback()
 }
 
-func (w *UserRepositoryWrite) LockUser(userId uint) (*model.User, error) {
-	var user model.User
-	if err := w.transaction.Clauses(
-		clause.Locking{
-			Strength: "UPDATE",
-		},
-	).Where("id = ?", userId).First(&user).Error; err != nil {
-		return nil, helpers.Wrap(err)
-	}
-	return &user, nil
-}
-
 // CreateUser used to insert new row data. It returns inserted ID and error
 func (w *UserRepositoryWrite) CreateUser(param *model.User) (uint, error) {
 	if err := w.transaction.Create(&param).Error; err != nil {
@@ -55,7 +42,10 @@ func (w *UserRepositoryWrite) CreateUser(param *model.User) (uint, error) {
 }
 
 func (w *UserRepositoryWrite) UpdateUser(param *model.User) error {
-	return w.transaction.Model(param).Where("id = ?", param.ID).Updates(param).Error
+	if err := w.transaction.Model(param).Where("id = ?", param.ID).Updates(param).Error; err != nil {
+		return helpers.Wrap(err)
+	}
+	return nil
 }
 
 func (w *UserRepositoryWrite) DeleteUserByID(id uint) error {
@@ -72,15 +62,20 @@ func (w *UserRepositoryWrite) DeleteUserByID(id uint) error {
 	return w.RevokeRefreshTokenByUserID(id)
 }
 
+// CreateFcmToken stores a user's FCM token; storing a token the user already has is a no-op.
 func (w *UserRepositoryWrite) CreateFcmToken(param *model.FcmToken) error {
-	if err := w.transaction.Create(param).Error; err != nil {
+	if err := w.transaction.Clauses(clause.OnConflict{DoNothing: true}).Create(param).Error; err != nil {
 		return helpers.Wrap(err)
 	}
 	return nil
 }
 
-func (w *UserRepositoryWrite) DeleteFcmTokenBulk(tokens []string) error {
-	if err := w.transaction.Where("fcm_token IN (?)", tokens).Delete(&model.FcmToken{}).Error; err != nil {
+// DeleteFcmTokenBulk deletes the given tokens that belong to userID.
+func (w *UserRepositoryWrite) DeleteFcmTokenBulk(userID uint, tokens []string) error {
+	if len(tokens) == 0 {
+		return nil
+	}
+	if err := w.transaction.Where("user_id = ?", userID).Where("fcm_token IN (?)", tokens).Delete(&model.FcmToken{}).Error; err != nil {
 		return helpers.Wrap(err)
 	}
 	return nil
@@ -93,7 +88,8 @@ func (w *UserRepositoryWrite) InsertRefreshToken(param *model.RefreshToken) erro
 	return nil
 }
 
-func (w *UserRepositoryWrite) LockRefreshToken(userId int, tokenHash string) (*model.RefreshToken, error) {
+// LockRefreshToken finds a refresh token by its hash and locks the row for update.
+func (w *UserRepositoryWrite) LockRefreshToken(tokenHash string) (*model.RefreshToken, error) {
 	var refreshToken model.RefreshToken
 	if err := w.transaction.Clauses(
 		clause.Locking{
@@ -101,7 +97,6 @@ func (w *UserRepositoryWrite) LockRefreshToken(userId int, tokenHash string) (*m
 		},
 	).
 		Where("token_hash = ?", tokenHash).
-		Where("user_id = ?", userId).
 		First(&refreshToken).Error; err != nil {
 		return nil, helpers.Wrap(err)
 	}
