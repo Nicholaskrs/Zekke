@@ -11,6 +11,7 @@ import (
 	"template-go/base/helpers"
 	"template-go/core/telemetry/logger"
 	"template-go/data/model"
+	permissionConst "template-go/modules/permission/permission"
 	permissionSvc "template-go/modules/permission/svc"
 	"template-go/modules/user/permission"
 	userRepo "template-go/modules/user/repository"
@@ -563,6 +564,25 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 		return resp
 	}
 
+	// Registering an admin also assigns their privilege group, so the caller needs the
+	// privilege to assign groups as well.
+	canAssignOut := i.PermissionAdminService.HasPrivilege(ctx, &permissionSvc.HasPrivilegeIn{
+		Trace:          paramIn.Trace,
+		PrivilegeGroup: paramIn.AdminPrivilegeGroup,
+		Privilege:      permissionConst.PVChangeAdminPrivilegeRole,
+	})
+	if !canAssignOut.Success {
+		i.Logger.Error(paramIn.Trace).Msg("RegisterNewAdmin(): check assign privilege failed")
+		resp.ErrorMessage = canAssignOut.ErrorMessage
+		resp.ErrorCode = canAssignOut.ErrorCode
+		return resp
+	}
+	if !canAssignOut.IsAllowed {
+		resp.ErrorMessage = "User has no privilege"
+		resp.ErrorCode = http.StatusForbidden
+		return resp
+	}
+
 	repo := i.UserStorage.NewUserRepositoryWrite(ctx)
 	defer repo.Rollback(ctx)
 
@@ -618,17 +638,10 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 		return resp
 	}
 
-	assignPermissionToAdminUserOut := i.PermissionAdminService.ChangeAdminPrivilegeRole(ctx, &permissionSvc.ChangeAdminPrivilegeRoleIn{
-		Trace:               paramIn.Trace,
-		UserAdminId:         paramIn.UserAdminId,
-		AdminPrivilegeGroup: paramIn.AdminPrivilegeGroup,
-		TargetUserID:        int(newAdminId),
-		NewPrivilegeGroup:   paramIn.PrivilegeGroup,
-	})
-
-	if assignPermissionToAdminUserOut.Success == false {
-		resp.ErrorMessage = assignPermissionToAdminUserOut.ErrorMessage
-		resp.ErrorCode = assignPermissionToAdminUserOut.ErrorCode
+	// Assign the group in the same transaction, so the user and the assignment are
+	// committed or rolled back together.
+	if err := repo.UpsertUserPrivilegeGroup(newAdminId, paramIn.PrivilegeGroup); err != nil {
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "RegisterNewAdmin(): assign privilege group failed")
 		return resp
 	}
 

@@ -8,6 +8,7 @@ import (
 	"template-go/base/constants"
 	"template-go/base/helpers"
 	"template-go/data/model"
+	permissionConst "template-go/modules/permission/permission"
 	permissionSvc "template-go/modules/permission/svc"
 	"template-go/modules/user/permission"
 	userSvc "template-go/modules/user/svc"
@@ -29,18 +30,18 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 	type expected struct {
 		success          bool
 		errorCode        int
-		assignCalls      int
-		privilegeCalls   int
+		assignCalls      int // HasPrivilege calls for ChangeAdminPrivilegeRole
+		privilegeCalls   int // HasPrivilege calls for RegisterAdminUser
 		groupExistsCalls int
 	}
 
 	type testCase struct {
-		name                      string
-		input                     input
-		expected                  expected
-		privilegeExistsMock       *permissionSvc.CheckAdminGroupPrivilegeExistsOut
-		hasPrivilegeMock          *permissionSvc.HasPrivilegeOut
-		changeAdminPermissionMock *permissionSvc.ChangeAdminPrivilegeRoleOut
+		name                string
+		input               input
+		expected            expected
+		privilegeExistsMock *permissionSvc.CheckAdminGroupPrivilegeExistsOut
+		hasPrivilegeMock    *permissionSvc.HasPrivilegeOut
+		assignPrivilegeMock *permissionSvc.HasPrivilegeOut
 	}
 
 	// The fixture (DB) is intentionally shared across subtests, and subtests must
@@ -79,13 +80,15 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			IsAllowed: true,
 		}
 	}
-	defaultChangeAdminPermissionMock := func() *permissionSvc.ChangeAdminPrivilegeRoleOut {
-		return &permissionSvc.ChangeAdminPrivilegeRoleOut{
+	// Result of HasPrivilege for ChangeAdminPrivilegeRole (may the caller assign groups).
+	defaultAssignPrivilegeMock := func() *permissionSvc.HasPrivilegeOut {
+		return &permissionSvc.HasPrivilegeOut{
 			BaseOut: dto.BaseOut{
 				Success:      true,
 				ErrorMessage: "",
 				ErrorCode:    0,
 			},
+			IsAllowed: true,
 		}
 	}
 
@@ -108,9 +111,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				groupExistsCalls: 1,
 				errorCode:        0,
 			},
-			privilegeExistsMock:       defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:          defaultHasPrivilegeMock(),
-			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
+			privilegeExistsMock: defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:    defaultHasPrivilegeMock(),
+			assignPrivilegeMock: defaultAssignPrivilegeMock(),
 		},
 		{
 			name: "UserAdminId Empty",
@@ -130,9 +133,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   0,
 				groupExistsCalls: 0,
 			},
-			privilegeExistsMock:       defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:          defaultHasPrivilegeMock(),
-			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
+			privilegeExistsMock: defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:    defaultHasPrivilegeMock(),
+			assignPrivilegeMock: defaultAssignPrivilegeMock(),
 		},
 		{
 			name: "AdminPrivilegeGroup Empty",
@@ -152,9 +155,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   0,
 				groupExistsCalls: 0,
 			},
-			privilegeExistsMock:       defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:          defaultHasPrivilegeMock(),
-			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
+			privilegeExistsMock: defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:    defaultHasPrivilegeMock(),
+			assignPrivilegeMock: defaultAssignPrivilegeMock(),
 		},
 		{
 			name: "AdminPrivilegeGroup Username Empty",
@@ -174,9 +177,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   0,
 				groupExistsCalls: 0,
 			},
-			privilegeExistsMock:       defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:          defaultHasPrivilegeMock(),
-			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
+			privilegeExistsMock: defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:    defaultHasPrivilegeMock(),
+			assignPrivilegeMock: defaultAssignPrivilegeMock(),
 		},
 		{
 			name: "AdminPrivilegeGroup Email Empty",
@@ -196,9 +199,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   0,
 				groupExistsCalls: 0,
 			},
-			privilegeExistsMock:       defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:          defaultHasPrivilegeMock(),
-			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
+			privilegeExistsMock: defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:    defaultHasPrivilegeMock(),
+			assignPrivilegeMock: defaultAssignPrivilegeMock(),
 		},
 		{
 			name: "AdminPrivilegeGroup Password Empty",
@@ -218,9 +221,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   0,
 				groupExistsCalls: 0,
 			},
-			privilegeExistsMock:       defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:          defaultHasPrivilegeMock(),
-			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
+			privilegeExistsMock: defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:    defaultHasPrivilegeMock(),
+			assignPrivilegeMock: defaultAssignPrivilegeMock(),
 		},
 		{
 			name: "AdminPrivilegeGroup Fullname Empty",
@@ -240,9 +243,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   0,
 				groupExistsCalls: 0,
 			},
-			privilegeExistsMock:       defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:          defaultHasPrivilegeMock(),
-			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
+			privilegeExistsMock: defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:    defaultHasPrivilegeMock(),
+			assignPrivilegeMock: defaultAssignPrivilegeMock(),
 		},
 		{
 			name: "AdminPrivilegeGroup PrivilegeGroup Empty",
@@ -262,9 +265,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   0,
 				groupExistsCalls: 0,
 			},
-			privilegeExistsMock:       defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:          defaultHasPrivilegeMock(),
-			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
+			privilegeExistsMock: defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:    defaultHasPrivilegeMock(),
+			assignPrivilegeMock: defaultAssignPrivilegeMock(),
 		},
 		{
 			name: "rejects a privilege group that does not exist",
@@ -287,8 +290,8 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			privilegeExistsMock: fixture.Modify(defaultPrivilegeExistsMock, func(out *permissionSvc.CheckAdminGroupPrivilegeExistsOut) {
 				out.IsExists = false
 			}),
-			hasPrivilegeMock:          defaultHasPrivilegeMock(),
-			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
+			hasPrivilegeMock:    defaultHasPrivilegeMock(),
+			assignPrivilegeMock: defaultAssignPrivilegeMock(),
 		},
 		{
 			name: "check privilege exists failing",
@@ -312,8 +315,8 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				out.Success = false
 				out.ErrorCode = http.StatusInternalServerError
 			}),
-			hasPrivilegeMock:          defaultHasPrivilegeMock(),
-			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
+			hasPrivilegeMock:    defaultHasPrivilegeMock(),
+			assignPrivilegeMock: defaultAssignPrivilegeMock(),
 		},
 		{
 			name: "rejects caller without registration privilege",
@@ -336,7 +339,7 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			hasPrivilegeMock: fixture.Modify(defaultHasPrivilegeMock, func(out *permissionSvc.HasPrivilegeOut) {
 				out.IsAllowed = false
 			}),
-			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
+			assignPrivilegeMock: defaultAssignPrivilegeMock(),
 		},
 		{
 			name: "fail when checking privilege failing",
@@ -360,10 +363,10 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				out.Success = false
 				out.ErrorCode = http.StatusInternalServerError
 			}),
-			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
+			assignPrivilegeMock: defaultAssignPrivilegeMock(),
 		},
 		{
-			name: "fail when change permission failing",
+			name: "fails when checking the assign privilege fails",
 			input: input{
 				UserAdminId:         10,
 				AdminPrivilegeGroup: "SuperAdmin",
@@ -382,7 +385,7 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			},
 			privilegeExistsMock: defaultPrivilegeExistsMock(),
 			hasPrivilegeMock:    defaultHasPrivilegeMock(),
-			changeAdminPermissionMock: fixture.Modify(defaultChangeAdminPermissionMock, func(out *permissionSvc.ChangeAdminPrivilegeRoleOut) {
+			assignPrivilegeMock: fixture.Modify(defaultAssignPrivilegeMock, func(out *permissionSvc.HasPrivilegeOut) {
 				out.Success = false
 				out.ErrorCode = http.StatusInternalServerError
 			}),
@@ -400,13 +403,13 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			},
 			expected: expected{
 				errorCode:        http.StatusBadRequest,
-				assignCalls:      0,
+				assignCalls:      1,
 				privilegeCalls:   1,
 				groupExistsCalls: 1,
 			},
-			privilegeExistsMock:       defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:          defaultHasPrivilegeMock(),
-			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
+			privilegeExistsMock: defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:    defaultHasPrivilegeMock(),
+			assignPrivilegeMock: defaultAssignPrivilegeMock(),
 		},
 		{
 			name: "rejects duplicate email",
@@ -422,13 +425,13 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			expected: expected{
 				success:          false,
 				errorCode:        http.StatusBadRequest,
-				assignCalls:      0,
+				assignCalls:      1,
 				privilegeCalls:   1,
 				groupExistsCalls: 1,
 			},
-			privilegeExistsMock:       defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:          defaultHasPrivilegeMock(),
-			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
+			privilegeExistsMock: defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:    defaultHasPrivilegeMock(),
+			assignPrivilegeMock: defaultAssignPrivilegeMock(),
 		},
 		{
 			name: "rejects username registered by an earlier successful case",
@@ -444,13 +447,13 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			expected: expected{
 				success:          false,
 				errorCode:        http.StatusBadRequest,
-				assignCalls:      0,
+				assignCalls:      1,
 				privilegeCalls:   1,
 				groupExistsCalls: 1,
 			},
-			privilegeExistsMock:       defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:          defaultHasPrivilegeMock(),
-			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
+			privilegeExistsMock: defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:    defaultHasPrivilegeMock(),
+			assignPrivilegeMock: defaultAssignPrivilegeMock(),
 		},
 		{
 			name: "whitespace-only username",
@@ -470,9 +473,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   0,
 				groupExistsCalls: 0,
 			},
-			privilegeExistsMock:       defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:          defaultHasPrivilegeMock(),
-			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
+			privilegeExistsMock: defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:    defaultHasPrivilegeMock(),
+			assignPrivilegeMock: defaultAssignPrivilegeMock(),
 		},
 		{
 			name: "rejects duplicate username with different case",
@@ -488,16 +491,16 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			expected: expected{
 				success:          false,
 				errorCode:        http.StatusBadRequest,
-				assignCalls:      0,
+				assignCalls:      1,
 				privilegeCalls:   1,
 				groupExistsCalls: 1,
 			},
-			privilegeExistsMock:       defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:          defaultHasPrivilegeMock(),
-			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
+			privilegeExistsMock: defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:    defaultHasPrivilegeMock(),
+			assignPrivilegeMock: defaultAssignPrivilegeMock(),
 		},
 		{
-			name: "fails and creates no user when assigning the privilege group fails",
+			name: "rejects caller that cannot assign privilege groups",
 			input: input{
 				UserAdminId:         10,
 				AdminPrivilegeGroup: "SuperAdmin",
@@ -509,16 +512,15 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			},
 			expected: expected{
 				success:          false,
-				errorCode:        http.StatusInternalServerError,
+				errorCode:        http.StatusForbidden,
 				assignCalls:      1,
 				privilegeCalls:   1,
 				groupExistsCalls: 1,
 			},
 			privilegeExistsMock: defaultPrivilegeExistsMock(),
 			hasPrivilegeMock:    defaultHasPrivilegeMock(),
-			changeAdminPermissionMock: fixture.Modify(defaultChangeAdminPermissionMock, func(out *permissionSvc.ChangeAdminPrivilegeRoleOut) {
-				out.Success = false
-				out.ErrorCode = http.StatusInternalServerError
+			assignPrivilegeMock: fixture.Modify(defaultAssignPrivilegeMock, func(out *permissionSvc.HasPrivilegeOut) {
+				out.IsAllowed = false
 			}),
 		},
 	}
@@ -536,21 +538,24 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			}
 			f.PermissionService.HasPrivilegeFunc = func(ctx context.Context, in *permissionSvc.HasPrivilegeIn) *permissionSvc.HasPrivilegeOut {
 				assertEqual(t, "HasPrivilegeMockInput", in.PrivilegeGroup, tt.input.AdminPrivilegeGroup)
-				assertEqual(t, "HasPrivilegeMockInput", in.Privilege, permission.PVRegisterAdminUser)
-				hasPrivCalls++
-				return tt.hasPrivilegeMock
+				switch in.Privilege {
+				case permission.PVRegisterAdminUser:
+					hasPrivCalls++
+					return tt.hasPrivilegeMock
+				case permissionConst.PVChangeAdminPrivilegeRole:
+					assignCalls++
+					return tt.assignPrivilegeMock
+				}
+				t.Fatalf("unexpected privilege check %q", in.Privilege)
+				return nil
 			}
 			f.PermissionService.ChangeAdminPrivilegeRoleFunc = func(ctx context.Context, in *permissionSvc.ChangeAdminPrivilegeRoleIn) *permissionSvc.ChangeAdminPrivilegeRoleOut {
-				assertEqual(t, "ChangeAdminPrivilegeMockInput", in.AdminPrivilegeGroup, tt.input.AdminPrivilegeGroup)
-				assertEqual(t, "ChangeAdminPrivilegeMockInput", in.NewPrivilegeGroup, tt.input.PrivilegeGroup)
-				assertEqual(t, "ChangeAdminPrivilegeMockInput", in.UserAdminId, tt.input.UserAdminId)
-				assignCalls++
-				// Since target user id is newly created we just have to ensure that it's not zero.
-				assertNotZero(t, "ChangeAdminPrivilegeMockInput", in.TargetUserID)
-				return tt.changeAdminPermissionMock
+				t.Fatal("RegisterNewAdmin must assign the group in its own transaction, not via ChangeAdminPrivilegeRole")
+				return nil
 			}
 
 			initialUserCount := f.UserQuery.CountUsers()
+			initialGroupCount := f.UserQuery.CountUserPrivilegeGroups()
 
 			startTs, err := helpers.TimeNow()
 			if err != nil {
@@ -574,7 +579,7 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			count := f.UserQuery.CountUsers()
 
 			if assignCalls != tt.expected.assignCalls {
-				t.Fatalf("ChangeAdminPrivilegeRole calls = %d, want %d", assignCalls, tt.expected.assignCalls)
+				t.Fatalf("HasPrivilege(ChangeAdminPrivilegeRole) calls = %d, want %d", assignCalls, tt.expected.assignCalls)
 			}
 			if hasPrivCalls != tt.expected.privilegeCalls {
 				t.Fatalf("HasPrivilege calls = %d, want %d", hasPrivCalls, tt.expected.privilegeCalls)
@@ -586,6 +591,7 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			if tt.expected.success == false {
 				// User not changed.
 				assertEqual(t, "UserCount", initialUserCount, count)
+				assertEqual(t, "UserPrivilegeGroupCount", initialGroupCount, f.UserQuery.CountUserPrivilegeGroups())
 				return
 			}
 
@@ -598,6 +604,12 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			assertEqual(t, "RegisterNewAdmin check inserted user", insertedUser.FullName, tt.input.FullName)
 			assertEqual(t, "RegisterNewAdmin check inserted user", insertedUser.Role, "Admin")
 			assertTimeAfter(t, "RegisterNewAdmin check inserted user", startTs, insertedUser.Timestamp.CreatedTs)
+
+			group := f.UserQuery.FindUserPrivilegeGroup(got.InsertedUserId)
+			if group == nil {
+				t.Fatal("RegisterNewAdmin did not assign a privilege group")
+			}
+			assertEqual(t, "RegisterNewAdmin assigned group", tt.input.PrivilegeGroup, group.PrivilegeGroupCode)
 
 		})
 	}
