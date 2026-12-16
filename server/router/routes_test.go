@@ -24,26 +24,31 @@ var testConfig = config.Config{
 	ApiKey:    "internal-api-key-0123",
 }
 
-// activeAdminService answers the admin session lookup; every other method is
+// adminSessionStub answers the admin session lookup; every other method is
 // unused by these tests and panics if called.
-type activeAdminService struct {
+type adminSessionStub struct {
 	userSvc.UserAdminService
+	inactive bool
 }
 
-func (activeAdminService) GetActiveAdminSession(context.Context, *userSvc.GetActiveAdminSessionIn) *userSvc.GetActiveAdminSessionOut {
-	out := &userSvc.GetActiveAdminSessionOut{IsActive: true, PrivilegeGroup: "SuperUser"}
+func (s adminSessionStub) GetActiveAdminSession(context.Context, *userSvc.GetActiveAdminSessionIn) *userSvc.GetActiveAdminSessionOut {
+	out := &userSvc.GetActiveAdminSessionOut{IsActive: !s.inactive, PrivilegeGroup: "SuperUser"}
 	out.Success = true
 	return out
 }
 
 func newTestRouter() *gin.Engine {
+	return newTestRouterWith(adminSessionStub{})
+}
+
+func newTestRouterWith(adminService userSvc.UserAdminService) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	RegisterRoutes(router, &core.HandlerDependencies{
 		Config:             testConfig,
 		HealthCheckService: healthSvc.NewHealthCheckService(),
 		UserService:        &mocks.UserServiceMock{},
-		UserAdminService:   activeAdminService{},
+		UserAdminService:   adminService,
 	})
 	return router
 }
@@ -143,5 +148,45 @@ func TestUnknownRouteIs404(t *testing.T) {
 	newTestRouter().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/nope", nil))
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", w.Code)
+	}
+}
+
+// TestPrivilegedAdminRoutesRecheckTheAccount checks that a valid admin token of a
+// deleted or demoted admin still reads, but cannot use routes that change
+// accounts or permissions.
+func TestPrivilegedAdminRoutesRecheckTheAccount(t *testing.T) {
+	router := newTestRouterWith(adminSessionStub{inactive: true})
+	admin := adminToken(t)
+
+	tests := []struct {
+		method     string
+		path       string
+		privileged bool
+	}{
+		{http.MethodPost, "/api/admin/user/filter", false},
+		{http.MethodPost, "/api/admin/user/change-password", false},
+		{http.MethodPost, "/api/admin/privilege-group/filter", false},
+		{http.MethodPost, "/api/admin/privilege/filter", false},
+		{http.MethodDelete, "/api/admin/user/user", true},
+		{http.MethodPost, "/api/admin/user/register", true},
+		{http.MethodPost, "/api/admin/privilege-group/create", true},
+		{http.MethodPost, "/api/admin/privilege-group/assign", true},
+		{http.MethodPost, "/api/admin/privilege/assign", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(tt.method, tt.path, strings.NewReader("{}"))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+admin)
+			router.ServeHTTP(w, req)
+
+			if tt.privileged && w.Code != http.StatusUnauthorized {
+				t.Fatalf("status = %d, want 401 for an inactive admin on a privileged route", w.Code)
+			}
+			if !tt.privileged && w.Code == http.StatusUnauthorized {
+				t.Fatalf("status = 401, want read routes to trust the token")
+			}
+		})
 	}
 }

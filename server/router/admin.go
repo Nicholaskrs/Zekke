@@ -17,12 +17,15 @@ func registerAdminRoutes(router *gin.Engine, deps *core.HandlerDependencies, cre
 	admin := router.Group("/api/admin")
 	user.SetRouterAuthorizeAdmin(admin, deps.UserAdminService, credentialGuard)
 
-	authenticated := admin.Group("", middleware.AuthorizeAdminJWT(deps.Config, adminSessionLookup(deps.UserAdminService)))
-	user.SetRouterAuthenticatedAdmin(authenticated, deps.UserAdminService)
-	permission.SetRouterAdmin(authenticated, deps.PermissionAdminService)
+	// Admin tokens are trusted for their lifetime on read routes; routes that change
+	// accounts or permissions re-check the admin against the database first.
+	authenticated := admin.Group("", middleware.AuthorizeAdminJWT(deps.Config))
+	requireActiveAdmin := middleware.RequireActiveAdmin(adminSessionLookup(deps.UserAdminService))
+	user.SetRouterAuthenticatedAdmin(authenticated, deps.UserAdminService, requireActiveAdmin)
+	permission.SetRouterAdmin(authenticated, deps.PermissionAdminService, requireActiveAdmin)
 }
 
-// adminSessionLookup adapts UserAdminService to the admin JWT middleware.
+// adminSessionLookup adapts UserAdminService to RequireActiveAdmin.
 func adminSessionLookup(service userSvc.UserAdminService) middleware.AdminSessionLookup {
 	return func(ctx context.Context, adminID int) (string, bool, error) {
 		out := service.GetActiveAdminSession(ctx, &userSvc.GetActiveAdminSessionIn{

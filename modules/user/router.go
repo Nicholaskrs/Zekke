@@ -61,18 +61,19 @@ func SetRouterAuthorizeAdmin(masterGroup *gin.RouterGroup, userAdminService user
 	return group
 }
 
-func SetRouterAuthenticatedAdmin(masterGroup *gin.RouterGroup, userAdminService userSvc.UserAdminService) *gin.RouterGroup {
+// SetRouterAuthenticatedAdmin registers the admin user routes. privilegedGuards
+// (e.g. middleware.RequireActiveAdmin) run before the routes that change other
+// accounts.
+func SetRouterAuthenticatedAdmin(masterGroup *gin.RouterGroup, userAdminService userSvc.UserAdminService, privilegedGuards ...gin.HandlerFunc) *gin.RouterGroup {
 	handler := NewUserAdminHandler(userAdminService)
 	group := masterGroup.Group("/user")
 	{
-
 		group.POST("/filter", handler.FilterUser)
-		group.DELETE("/user", handler.DeleteUser)
 		group.POST("/change-password", handler.ChangePassword)
-		group.POST("/register", handler.RegisterNewAdmin)
 
+		privileged := group.Group("", privilegedGuards...)
+		privileged.DELETE("/user", handler.DeleteUser)
+		privileged.POST("/register", handler.RegisterNewAdmin)
 	}
-
 	return group
-
 }

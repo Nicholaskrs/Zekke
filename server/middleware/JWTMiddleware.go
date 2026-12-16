@@ -54,14 +54,11 @@ func AuthorizeJWT(config config.Config) gin.HandlerFunc {
 	}
 }
 
-// AdminSessionLookup returns whether the admin account is still active and its
-// current privilege group.
-type AdminSessionLookup func(ctx context.Context, adminID int) (privilegeGroup string, active bool, err error)
-
-// AuthorizeAdminJWT accepts only admin access tokens whose account is still active.
-// The privilege group is read from the database on each request instead of being
-// trusted from the token, so demoting or deleting an admin takes effect immediately.
-func AuthorizeAdminJWT(config config.Config, lookup AdminSessionLookup) gin.HandlerFunc {
+// AuthorizeAdminJWT accepts only admin access tokens. It trusts the token's claims
+// without a database lookup, so a deleted or demoted admin keeps read access until
+// the token expires (constants.AccessTTL). Privileged write routes add
+// RequireActiveAdmin, which re-checks the account against the database.
+func AuthorizeAdminJWT(config config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tokenString, ok := bearerToken(c)
 		if !ok {
@@ -75,7 +72,32 @@ func AuthorizeAdminJWT(config config.Config, lookup AdminSessionLookup) gin.Hand
 			return
 		}
 
-		privilegeGroup, active, err := lookup(c.Request.Context(), int(claims.AdminID))
+		// save user's name, role and id
+		c.Set(constants.ContextAdminID, int(claims.AdminID))
+		c.Set("fullName", claims.FullName)
+		c.Set("email", claims.Email)
+		c.Set(constants.ContextAdminPrivilegeGroup, claims.PrivilegeGroup)
+		c.Next()
+	}
+}
+
+// AdminSessionLookup returns whether the admin account is still active and its
+// current privilege group.
+type AdminSessionLookup func(ctx context.Context, adminID int) (privilegeGroup string, active bool, err error)
+
+// RequireActiveAdmin must run after AuthorizeAdminJWT. It checks the database that
+// the admin still exists and still has a privilege group, and replaces the token's
+// group with the current one, so a deleted or demoted admin cannot use privileged
+// routes even while their access token is still valid.
+func RequireActiveAdmin(lookup AdminSessionLookup) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		adminID := c.GetInt(constants.ContextAdminID)
+		if adminID == 0 {
+			abortUnauthorized(c, "Unauthorized access, Invalid/Missing token")
+			return
+		}
+
+		privilegeGroup, active, err := lookup(c.Request.Context(), adminID)
 		if err != nil {
 			api.AbortWithMessage(c, http.StatusInternalServerError, "internal server error")
 			return
@@ -85,10 +107,6 @@ func AuthorizeAdminJWT(config config.Config, lookup AdminSessionLookup) gin.Hand
 			return
 		}
 
-		// save user's name, role and id
-		c.Set(constants.ContextAdminID, int(claims.AdminID))
-		c.Set("fullName", claims.FullName)
-		c.Set("email", claims.Email)
 		c.Set(constants.ContextAdminPrivilegeGroup, privilegeGroup)
 		c.Next()
 	}
