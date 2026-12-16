@@ -5,8 +5,6 @@ import (
 	dto "template-go/base/base"
 	"template-go/data/model"
 	"template-go/util/logtrace"
-
-	"github.com/golang-jwt/jwt"
 )
 
 type UserService interface {
@@ -43,14 +41,6 @@ type LoginUserOut struct {
 	FullName     string
 	Username     string
 	RefreshToken string
-}
-
-type AuthCustomClaims struct {
-	ID       uint
-	Email    string
-	FullName string
-	Role     string
-	jwt.StandardClaims
 }
 
 type UserRegisterIn struct {

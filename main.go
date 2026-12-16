@@ -39,6 +39,10 @@ func main() {
 		return
 	}
 
+	if err := loadConfig.ValidateSecrets(); err != nil {
+		log.Fatal("insecure configuration: ", err)
+	}
+
 	ctx := context.Background()
 	shutdown, err := trace.Init(ctx, loadConfig)
 	if err != nil {

@@ -5,8 +5,6 @@ import (
 	dto "template-go/base/base"
 	"template-go/data/model"
 	"template-go/util/logtrace"
-
-	"github.com/golang-jwt/jwt"
 )
 
 type UserAdminService interface {
@@ -48,14 +46,6 @@ type LoginUserAdminOut struct {
 	Username            string
 	ExpireIn            int
 	RefreshToken        string
-}
-
-type AdminAuthCustomClaims struct {
-	AdminID        uint
-	Email          string
-	FullName       string
-	PrivilegeGroup string
-	jwt.StandardClaims
 }
 
 type AdminFilterUserIn struct {

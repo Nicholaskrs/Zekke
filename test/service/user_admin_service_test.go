@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"net/http"
+	"template-go/base/auth"
 	dto "template-go/base/base"
 	"template-go/base/constants"
 	"template-go/base/helpers"
@@ -13,8 +14,6 @@ import (
 	"template-go/test/fixture"
 	"testing"
 	"time"
-
-	"github.com/golang-jwt/jwt"
 )
 
 func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
@@ -603,13 +602,10 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 }
 
 // parseAdminClaims verifies the signature of an access token issued by UserAdminService.
-func parseAdminClaims(t *testing.T, token string) *userSvc.AdminAuthCustomClaims {
+func parseAdminClaims(t *testing.T, token string) *auth.AdminClaims {
 	t.Helper()
-	claims := &userSvc.AdminAuthCustomClaims{}
-	parsed, err := jwt.ParseWithClaims(token, claims, func(*jwt.Token) (interface{}, error) {
-		return []byte(testJwtSecret), nil
-	})
-	if err != nil || !parsed.Valid {
+	claims, err := auth.ParseAdmin(token, testJwtSecret, testJwtIssuer)
+	if err != nil {
 		t.Fatalf("admin access token is invalid: %v", err)
 	}
 	return claims

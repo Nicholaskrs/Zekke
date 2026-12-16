@@ -3,11 +3,11 @@ package middleware
 import (
 	"net/http"
 	"strings"
+	"template-go/base/auth"
 	"template-go/base/constants"
 	"template-go/util/config"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt"
 )
 
 const bearerSchema = "Bearer "
@@ -33,25 +33,7 @@ func abortUnauthorized(c *gin.Context, message string) {
 	c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": http.StatusUnauthorized, "message": message})
 }
 
-// validClaims parses the token and returns its claims only if the token is valid.
-func validClaims(config config.Config, tokenString string) (jwt.MapClaims, bool) {
-	token, err := JWTAuthService(config).ValidateToken(tokenString)
-	if err != nil || token == nil || !token.Valid {
-		return nil, false
-	}
-	claims, ok := token.Claims.(jwt.MapClaims)
-	return claims, ok
-}
-
-// numericClaim reads a positive integer claim. JSON numbers decode as float64.
-func numericClaim(claims jwt.MapClaims, key string) (int, bool) {
-	value, ok := claims[key].(float64)
-	if !ok || value <= 0 {
-		return 0, false
-	}
-	return int(value), true
-}
-
+// AuthorizeJWT accepts only user access tokens.
 func AuthorizeJWT(config config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tokenString, ok := bearerToken(c)
@@ -60,27 +42,22 @@ func AuthorizeJWT(config config.Config) gin.HandlerFunc {
 			return
 		}
 
-		claims, ok := validClaims(config, tokenString)
-		if !ok {
-			abortUnauthorized(c, "Unauthorized access, Invalid token")
-			return
-		}
-
-		userID, ok := numericClaim(claims, "ID")
-		if !ok {
+		claims, err := auth.ParseUser(tokenString, config.JwtSecret, config.JwtIssuer)
+		if err != nil || claims.ID == 0 {
 			abortUnauthorized(c, "Unauthorized access, Invalid token")
 			return
 		}
 
 		// save user's name, role and id
-		c.Set(constants.ContextUserID, userID)
-		c.Set("fullName", claims["FullName"])
-		c.Set("email", claims["Email"])
-		c.Set("role", claims["Role"])
+		c.Set(constants.ContextUserID, int(claims.ID))
+		c.Set("fullName", claims.FullName)
+		c.Set("email", claims.Email)
+		c.Set("role", claims.Role)
 		c.Next()
 	}
 }
 
+// AuthorizeAdminJWT accepts only admin access tokens.
 func AuthorizeAdminJWT(config config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tokenString, ok := bearerToken(c)
@@ -89,24 +66,17 @@ func AuthorizeAdminJWT(config config.Config) gin.HandlerFunc {
 			return
 		}
 
-		claims, ok := validClaims(config, tokenString)
-		if !ok {
+		claims, err := auth.ParseAdmin(tokenString, config.JwtSecret, config.JwtIssuer)
+		if err != nil || claims.AdminID == 0 {
 			abortUnauthorized(c, "Unauthorized access, Invalid token")
 			return
 		}
-
-		adminID, ok := numericClaim(claims, "AdminID")
-		if !ok {
-			abortUnauthorized(c, "Unauthorized access, Invalid token")
-			return
-		}
-		privilegeGroup, _ := claims["PrivilegeGroup"].(string)
 
 		// save user's name, role and id
-		c.Set(constants.ContextAdminID, adminID)
-		c.Set("fullName", claims["FullName"])
-		c.Set("email", claims["Email"])
-		c.Set(constants.ContextAdminPrivilegeGroup, privilegeGroup)
+		c.Set(constants.ContextAdminID, int(claims.AdminID))
+		c.Set("fullName", claims.FullName)
+		c.Set("email", claims.Email)
+		c.Set(constants.ContextAdminPrivilegeGroup, claims.PrivilegeGroup)
 		c.Next()
 	}
 }

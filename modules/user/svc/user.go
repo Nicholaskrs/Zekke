@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"template-go/base/auth"
 	"template-go/base/constants"
 	"template-go/base/helpers"
 	"template-go/core/telemetry/logger"
@@ -13,7 +14,6 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/golang-jwt/jwt"
 	"github.com/google/uuid"
 )
 
@@ -112,21 +112,15 @@ func (i *UserServiceImpl) generateToken(id uint, email string, name string, role
 	if err != nil {
 		return "", helpers.Wrap(err)
 	}
-	claims := &AuthCustomClaims{
-		id,
-		email,
-		name,
-		role,
-		jwt.StandardClaims{
-			ExpiresAt: now.Add(constants.AccessTTL).Unix(),
-			Issuer:    i.Config.JwtIssuer,
-			IssuedAt:  now.Unix(),
-		},
+	claims := &auth.UserClaims{
+		ID:               id,
+		Email:            email,
+		FullName:         name,
+		Role:             role,
+		RegisteredClaims: auth.NewRegisteredClaims(i.Config.JwtIssuer, auth.AudienceUser, now, constants.AccessTTL),
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 
-	//encoded string
-	tokenStr, err := token.SignedString([]byte(i.Config.JwtSecret))
+	tokenStr, err := auth.Sign(claims, i.Config.JwtSecret)
 	if err != nil {
 		return "", helpers.Wrap(err)
 	}

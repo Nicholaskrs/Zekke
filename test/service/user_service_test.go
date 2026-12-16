@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"template-go/base/auth"
 	"template-go/base/constants"
 	"template-go/base/helpers"
 	"template-go/data/model"
@@ -12,8 +13,6 @@ import (
 	"template-go/test/fixture"
 	"testing"
 	"time"
-
-	"github.com/golang-jwt/jwt"
 )
 
 const (
@@ -22,13 +21,10 @@ const (
 )
 
 // parseUserClaims verifies the signature of an access token issued by UserService.
-func parseUserClaims(t *testing.T, token string) *userSvc.AuthCustomClaims {
+func parseUserClaims(t *testing.T, token string) *auth.UserClaims {
 	t.Helper()
-	claims := &userSvc.AuthCustomClaims{}
-	parsed, err := jwt.ParseWithClaims(token, claims, func(*jwt.Token) (interface{}, error) {
-		return []byte(testJwtSecret), nil
-	})
-	if err != nil || !parsed.Valid {
+	claims, err := auth.ParseUser(token, testJwtSecret, testJwtIssuer)
+	if err != nil {
 		t.Fatalf("access token is invalid: %v", err)
 	}
 	return claims
@@ -157,7 +153,7 @@ func TestUserService_LoginUser(t *testing.T) {
 			assertEqual(t, "claims.Email", "alice@example.test", claims.Email)
 			assertEqual(t, "claims.Role", "User", claims.Role)
 			assertEqual(t, "claims.Issuer", testJwtIssuer, claims.Issuer)
-			assertWithin(t, "claims.ExpiresAt", startTs.Add(constants.AccessTTL), time.Unix(claims.ExpiresAt, 0), time.Minute)
+			assertWithin(t, "claims.ExpiresAt", startTs.Add(constants.AccessTTL), claims.ExpiresAt.Time, time.Minute)
 
 			assertEqual(t, "RefreshTokenCount", initialTokens+1, f.UserQuery.CountRefreshTokens())
 			stored := findTokenByRaw(f.UserQuery.FindRefreshTokensByUserID(alice.ID), got.RefreshToken)

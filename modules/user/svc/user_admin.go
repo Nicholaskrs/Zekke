@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"template-go/base/auth"
 	dto "template-go/base/base"
 	"template-go/base/constants"
 	"template-go/base/helpers"
@@ -16,7 +17,6 @@ import (
 	"template-go/util/config"
 	"time"
 
-	"github.com/golang-jwt/jwt"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -127,21 +127,15 @@ func (i *UserAdminServiceImpl) LoginUserAdmin(ctx context.Context, paramIn *Logi
 
 // generateToken used to generate token that used in Login. It sets claims filled with user's id, email, name, and privilege group.
 func (i *UserAdminServiceImpl) generateToken(id uint, email string, name string, privilegeGroup string) (string, error) {
-	claims := &AdminAuthCustomClaims{
-		id,
-		email,
-		name,
-		privilegeGroup,
-		jwt.StandardClaims{
-			ExpiresAt: time.Now().Add(time.Hour * 24).Unix(),
-			Issuer:    i.Config.JwtIssuer,
-			IssuedAt:  time.Now().Unix(),
-		},
+	claims := &auth.AdminClaims{
+		AdminID:          id,
+		Email:            email,
+		FullName:         name,
+		PrivilegeGroup:   privilegeGroup,
+		RegisteredClaims: auth.NewRegisteredClaims(i.Config.JwtIssuer, auth.AudienceAdmin, time.Now(), time.Hour*24),
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 
-	//encoded string
-	tokenStr, err := token.SignedString([]byte(i.Config.JwtSecret))
+	tokenStr, err := auth.Sign(claims, i.Config.JwtSecret)
 	if err != nil {
 		return "", err
 	}
