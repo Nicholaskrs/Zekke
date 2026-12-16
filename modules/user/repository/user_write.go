@@ -85,8 +85,9 @@ func (w *UserRepositoryWrite) UpsertUserPrivilegeGroup(userID uint, privilegeGro
 	return nil
 }
 
+// CreateFcmToken stores a user's FCM token; storing a token the user already has is a no-op.
 func (w *UserRepositoryWrite) CreateFcmToken(param *model.FcmToken) error {
-	if err := w.transaction.Create(param).Error; err != nil {
+	if err := w.transaction.Clauses(clause.OnConflict{DoNothing: true}).Create(param).Error; err != nil {
 		return helpers.Wrap(err)
 	}
 	return nil

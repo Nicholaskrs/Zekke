@@ -227,6 +227,11 @@ func TestPermissionAdminService_InsertNewPrivilegeGroup(t *testing.T) {
 			expected: expected{success: true, inserted: map[string]string{"NewGroup": "A brand new group"}},
 		},
 		{
+			name:     "rejects an existing privilege group",
+			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", PrivilegeGroup: "NewGroup", Description: "Again"},
+			expected: expected{errorCode: http.StatusConflict, errorMessage: "PrivilegeGroup already exists"},
+		},
+		{
 			name:      "rejects, Context cancelled",
 			input:     input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", PrivilegeGroup: "CancelledGroup", Description: "A group"},
 			expected:  expected{errorCode: 499, errorMessage: "request canceled"},
@@ -305,6 +310,9 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 		PrivilegeGroupCode: "Admin",
 		Privilege:          permission.PVAssignPrivilegeToGroup,
 	})
+	// Assignable privileges.
+	f.SeedPrivilege(t, "ViewReports")
+	f.SeedPrivilege(t, "Priv6")
 
 	tests := []testCase{
 		{
@@ -338,14 +346,19 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 			expected: expected{errorCode: http.StatusBadRequest, errorMessage: "PrivilegeGroup doesn't exist"},
 		},
 		{
+			name:     "rejects a privilege that doesn't exist",
+			input:    input{AdminPrivilegeGroup: "Admin", UserAdminId: 10, PrivilegeCode: "Ghost", TargetPrivilegeGroup: "TargetGroup"},
+			expected: expected{errorCode: http.StatusBadRequest, errorMessage: "Privilege doesn't exist"},
+		},
+		{
 			name:     "assigns a privilege to an existing group",
 			input:    input{AdminPrivilegeGroup: "Admin", UserAdminId: 10, PrivilegeCode: "ViewReports", TargetPrivilegeGroup: "TargetGroup"},
 			expected: expected{success: true, inserted: []string{"TargetGroup|ViewReports"}},
 		},
 		{
-			name:     "assigning the same privilege twice adds another row",
+			name:     "rejects assigning the same privilege twice",
 			input:    input{AdminPrivilegeGroup: "Admin", UserAdminId: 10, PrivilegeCode: "ViewReports", TargetPrivilegeGroup: "TargetGroup"},
-			expected: expected{success: true, inserted: []string{"TargetGroup|ViewReports"}},
+			expected: expected{errorCode: http.StatusConflict, errorMessage: "Privilege is already assigned to the group"},
 		},
 		{
 			name:      "rejects, Context cancelled",
@@ -903,6 +916,7 @@ func TestPermissionAdminService_AssignPrivilegeToGroup_InvalidatesCache(t *testi
 		PrivilegeGroupCode: "Admin",
 		Privilege:          permission.PVAssignPrivilegeToGroup,
 	})
+	f.SeedPrivilege(t, permission.PVFilterPrivilege)
 	ctx := context.Background()
 
 	check := func() bool {

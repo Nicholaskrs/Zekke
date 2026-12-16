@@ -362,6 +362,7 @@ func TestUserService_InsertFcmToken(t *testing.T) {
 	type expected struct {
 		success   bool
 		errorCode int
+		duplicate bool // token already stored: success without a new row
 	}
 	type testCase struct {
 		name     string
@@ -395,6 +396,12 @@ func TestUserService_InsertFcmToken(t *testing.T) {
 			userID:   func(u []*model.User) uint { return u[0].ID },
 			token:    "fcm-token-2",
 			expected: expected{success: true},
+		},
+		{
+			name:     "storing a token the user already has is a no-op",
+			userID:   func(u []*model.User) uint { return u[0].ID },
+			token:    "fcm-token-1",
+			expected: expected{success: true, duplicate: true},
 		},
 		{
 			name:     "unknown user",
@@ -431,6 +438,11 @@ func TestUserService_InsertFcmToken(t *testing.T) {
 			assertEqual(t, "InsertFcmToken() error code", tt.expected.errorCode, got.ErrorCode)
 
 			if !tt.expected.success {
+				assertEqual(t, "FcmTokenCount", initialCount, f.UserQuery.CountFcmTokens())
+				return
+			}
+
+			if tt.expected.duplicate {
 				assertEqual(t, "FcmTokenCount", initialCount, f.UserQuery.CountFcmTokens())
 				return
 			}

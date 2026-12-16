@@ -31,9 +31,9 @@ func (Role) TableName() string {
 
 type RefreshToken struct {
 	ID        uint       `gorm:"primaryKey;column:id"`
-	UserID    uint       `gorm:"column:user_id;type:int"`
-	FamilyID  string     `gorm:"column:family_id;type:varchar(36)"`
-	TokenHash string     `gorm:"column:token_hash;type:text"`
+	UserID    uint       `gorm:"column:user_id;type:int;index"`
+	FamilyID  string     `gorm:"column:family_id;type:varchar(36);index"`
+	TokenHash string     `gorm:"column:token_hash;type:varchar(64);uniqueIndex"` // hex SHA-256
 	ExpireAt  *time.Time `gorm:"column:expire_at"`
 	UsedAt    *time.Time `gorm:"column:used_at"`
 	RevokedAt *time.Time `gorm:"column:revoked_at"`

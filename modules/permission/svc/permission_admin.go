@@ -147,6 +147,17 @@ func (i *PermissionAdminServiceImpl) InsertNewPrivilegeGroup(ctx context.Context
 		return resp
 	}
 
+	exists, err := repo.CheckPrivilegeGroupExists(paramIn.PrivilegeGroup)
+	if err != nil {
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "InsertNewPrivilegeGroup(): fail to check if privilege group exists")
+		return resp
+	}
+	if exists {
+		resp.ErrorMessage = "PrivilegeGroup already exists"
+		resp.ErrorCode = http.StatusConflict
+		return resp
+	}
+
 	err = repo.InsertPrivilegeGroup(&model.PrivilegeGroup{
 		Code:        paramIn.PrivilegeGroup,
 		Description: paramIn.Description,
@@ -216,6 +227,28 @@ func (i *PermissionAdminServiceImpl) AssignPrivilegeToGroup(ctx context.Context,
 	if !exists {
 		resp.ErrorMessage = "PrivilegeGroup doesn't exist"
 		resp.ErrorCode = http.StatusBadRequest
+		return resp
+	}
+
+	privilegeExists, err := repo.CheckPrivilegeExists(paramIn.PrivilegeCode)
+	if err != nil {
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "AssignPrivilegeToGroup(): fail to check if privilege exists")
+		return resp
+	}
+	if !privilegeExists {
+		resp.ErrorMessage = "Privilege doesn't exist"
+		resp.ErrorCode = http.StatusBadRequest
+		return resp
+	}
+
+	alreadyAssigned, err := repo.CheckPrivilegeGroupPrivilegeExists(paramIn.TargetPrivilegeGroup, paramIn.PrivilegeCode)
+	if err != nil {
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "AssignPrivilegeToGroup(): fail to check existing assignment")
+		return resp
+	}
+	if alreadyAssigned {
+		resp.ErrorMessage = "Privilege is already assigned to the group"
+		resp.ErrorCode = http.StatusConflict
 		return resp
 	}
 

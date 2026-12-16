@@ -83,21 +83,34 @@ func (r *PermissionRepositoryRead) CheckPrivilegeGroupExists(privilegeGroup stri
 	return count > 0, nil
 }
 
-// CheckPrivilegeExists returns true if the privilege  exists.
-func (r *PermissionRepositoryRead) CheckPrivilegeExists(privilegeGroup string) (
+// CheckPrivilegeExists returns true if the privilege exists.
+func (r *PermissionRepositoryRead) CheckPrivilegeExists(privilege string) (
 	bool,
 	error,
 ) {
 	var count int64
 	err := r.transaction.
 		Model(&model.Privilege{}).
-		Where("privilege = ?", privilegeGroup).
+		Where("privilege = ?", privilege).
 		Count(&count).Error
 
 	if err != nil {
 		return false, err
 	}
 
+	return count > 0, nil
+}
+
+// CheckPrivilegeGroupPrivilegeExists returns true if the privilege is already assigned to the group.
+func (r *PermissionRepositoryRead) CheckPrivilegeGroupPrivilegeExists(privilegeGroup, privilege string) (bool, error) {
+	var count int64
+	if err := r.transaction.
+		Model(&model.PrivilegeGroupPrivilege{}).
+		Where("privilege_group_code = ?", privilegeGroup).
+		Where("privilege = ?", privilege).
+		Count(&count).Error; err != nil {
+		return false, helpers.Wrap(err)
+	}
 	return count > 0, nil
 }
 
