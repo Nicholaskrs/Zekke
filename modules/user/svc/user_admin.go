@@ -38,7 +38,7 @@ func NewUserAdminService(
 		UserStorage:            UserStorage,
 		PermissionAdminService: PermissionAdminService,
 		Config:                 Config,
-		Logger:                 logger.NewZerologLogger("UserService"),
+		Logger:                 logger.NewZerologLogger("UserAdminService"),
 	}
 }
 
@@ -74,7 +74,7 @@ func (i *UserAdminServiceImpl) LoginUserAdmin(ctx context.Context, paramIn *Logi
 		Trace:       paramIn.Trace,
 		UserAdminId: int(user.ID),
 	})
-	if getAdminGroupPrivilegeResp.Success == false {
+	if !getAdminGroupPrivilegeResp.Success {
 		i.Logger.Error(paramIn.Trace).Msg("LoginUserAdmin(): get admin privilege failed")
 		resp.ErrorMessage = getAdminGroupPrivilegeResp.ErrorMessage
 		resp.ErrorCode = getAdminGroupPrivilegeResp.ErrorCode
@@ -90,7 +90,7 @@ func (i *UserAdminServiceImpl) LoginUserAdmin(ctx context.Context, paramIn *Logi
 
 	refreshToken, err := helpers.RandomToken()
 	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "LoginUser(): failed to create random token")
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "LoginUserAdmin(): failed to create random token")
 		return resp
 	}
 
@@ -108,13 +108,13 @@ func (i *UserAdminServiceImpl) LoginUserAdmin(ctx context.Context, paramIn *Logi
 		},
 	})
 	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "LoginUser(): failed to insert refresh token")
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "LoginUserAdmin(): failed to insert refresh token")
 		return resp
 	}
 
 	err = repo.Commit(ctx)
 	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "LoginUser(): failed to commit")
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "LoginUserAdmin(): failed to commit")
 		return resp
 	}
 
@@ -156,14 +156,14 @@ func (i *UserAdminServiceImpl) FilterUser(ctx context.Context, paramIn *AdminFil
 		Privilege:      permission.PVFilterUser,
 	})
 
-	if hasPrivilegeOut.Success == false {
+	if !hasPrivilegeOut.Success {
 		i.Logger.Error(paramIn.Trace).Msg("FilterUser(): failed to check user privilege")
 		resp.ErrorMessage = hasPrivilegeOut.ErrorMessage
 		resp.ErrorCode = hasPrivilegeOut.ErrorCode
 		return resp
 	}
 
-	if hasPrivilegeOut.IsAllowed == false {
+	if !hasPrivilegeOut.IsAllowed {
 		resp.ErrorMessage = "User has no privilege"
 		resp.ErrorCode = http.StatusForbidden
 		return resp
@@ -238,7 +238,7 @@ func (i *UserAdminServiceImpl) DeleteUser(ctx context.Context, paramIn *AdminDel
 
 	if err := repo.DeleteUserByID(uint(paramIn.UserId)); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			resp.ErrorMessage = err.Error()
+			resp.ErrorMessage = "user not found"
 			resp.ErrorCode = http.StatusNotFound
 			return resp
 		}
@@ -441,7 +441,7 @@ func (i *UserAdminServiceImpl) ChangeAdminPassword(ctx context.Context, paramIn 
 		Trace:       paramIn.Trace,
 		UserAdminId: int(user.ID),
 	})
-	if getAdminGroupPrivilegeResp.Success == false {
+	if !getAdminGroupPrivilegeResp.Success {
 		i.Logger.Error(paramIn.Trace).Msg("ChangeAdminPassword(): get admin privilege failed")
 		resp.ErrorMessage = getAdminGroupPrivilegeResp.ErrorMessage
 		resp.ErrorCode = getAdminGroupPrivilegeResp.ErrorCode
@@ -452,6 +452,12 @@ func (i *UserAdminServiceImpl) ChangeAdminPassword(ctx context.Context, paramIn 
 	err = repo.RevokeRefreshTokenByUserID(uint(paramIn.UserAdminId))
 	if err != nil {
 		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "ChangeAdminPassword(): failed to revoke refresh token by user id")
+		return resp
+	}
+
+	accessToken, err := i.generateToken(user.ID, user.Email, user.FullName, getAdminGroupPrivilegeResp.AdminPrivilegeGroup)
+	if err != nil {
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "ChangeAdminPassword(): failed to create token")
 		return resp
 	}
 
@@ -486,9 +492,9 @@ func (i *UserAdminServiceImpl) ChangeAdminPassword(ctx context.Context, paramIn 
 	}
 
 	resp.Success = true
+	resp.AccessToken = accessToken
 	resp.RefreshToken = refreshToken
 	resp.ExpireIn = int(constants.AccessTTL.Seconds())
-
 	return resp
 }
 
@@ -554,13 +560,13 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 		AdminPrivilegeGroup: paramIn.AdminPrivilegeGroup,
 		PrivilegeGroup:      paramIn.PrivilegeGroup,
 	})
-	if getAdminGroupPrivilegeResp.Success == false {
+	if !getAdminGroupPrivilegeResp.Success {
 		i.Logger.Error(paramIn.Trace).Msg("RegisterNewAdmin(): get admin privilege failed")
 		resp.ErrorMessage = getAdminGroupPrivilegeResp.ErrorMessage
 		resp.ErrorCode = getAdminGroupPrivilegeResp.ErrorCode
 		return resp
 	}
-	if getAdminGroupPrivilegeResp.IsExists == false {
+	if !getAdminGroupPrivilegeResp.IsExists {
 		resp.ErrorMessage = "PrivilegeGroup doesn't exists"
 		resp.ErrorCode = http.StatusBadRequest
 		return resp
@@ -571,13 +577,13 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 		PrivilegeGroup: paramIn.AdminPrivilegeGroup,
 		Privilege:      permission.PVRegisterAdminUser,
 	})
-	if hasPrivilegeOut.Success == false {
+	if !hasPrivilegeOut.Success {
 		i.Logger.Error(paramIn.Trace).Msg("RegisterNewAdmin(): check admin privilege failed")
 		resp.ErrorMessage = hasPrivilegeOut.ErrorMessage
 		resp.ErrorCode = hasPrivilegeOut.ErrorCode
 		return resp
 	}
-	if hasPrivilegeOut.IsAllowed == false {
+	if !hasPrivilegeOut.IsAllowed {
 		resp.ErrorMessage = "User has no privilege"
 		resp.ErrorCode = http.StatusForbidden
 		return resp

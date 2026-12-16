@@ -20,7 +20,7 @@ func (w *PermissionRepositoryWrite) Commit(ctx context.Context) error {
 	_, span := trace.Tracer("Zekke").Start(ctx, "PermissionCommitTx")
 	defer span.End()
 	if err := w.transaction.Commit().Error; err != nil {
-		return err
+		return helpers.Wrap(err)
 	}
 	return nil
 }

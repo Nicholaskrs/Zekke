@@ -1388,6 +1388,8 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 
 			assertEqual(t, "ExpireIn", int(constants.AccessTTL.Seconds()), got.ExpireIn)
 			assertNotEmpty(t, "RefreshToken", got.RefreshToken)
+			claims := parseAdminClaims(t, got.AccessToken)
+			assertEqual(t, "claims.AdminID", uint(tt.input.UserId), claims.AdminID)
 
 			updated := f.UserQuery.FindByID(uint(tt.input.UserId))
 			assertTrue(t, "new password verifies", helpers.VerifyPassword(tt.input.NewPassword, updated.Password))

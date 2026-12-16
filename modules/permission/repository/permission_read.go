@@ -59,7 +59,7 @@ func (r *PermissionRepositoryRead) GetUserPrivilegeGroup(userId int) (
 		Scan(&privilegeGroupCode).Error
 
 	if err != nil {
-		return "", err
+		return "", helpers.Wrap(err)
 	}
 
 	return privilegeGroupCode, nil
@@ -77,7 +77,7 @@ func (r *PermissionRepositoryRead) CheckPrivilegeGroupExists(privilegeGroup stri
 		Count(&count).Error
 
 	if err != nil {
-		return false, err
+		return false, helpers.Wrap(err)
 	}
 
 	return count > 0, nil
@@ -95,7 +95,7 @@ func (r *PermissionRepositoryRead) CheckPrivilegeExists(privilege string) (
 		Count(&count).Error
 
 	if err != nil {
-		return false, err
+		return false, helpers.Wrap(err)
 	}
 
 	return count > 0, nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"template-go/api"
 	"template-go/base/auth"
 	"template-go/base/constants"
 	"template-go/util/config"
@@ -26,7 +27,7 @@ func bearerToken(c *gin.Context) (string, bool) {
 }
 
 func abortUnauthorized(c *gin.Context, message string) {
-	c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": http.StatusUnauthorized, "message": message})
+	api.AbortWithMessage(c, http.StatusUnauthorized, message)
 }
 
 // AuthorizeJWT accepts only user access tokens.
@@ -76,7 +77,7 @@ func AuthorizeAdminJWT(config config.Config, lookup AdminSessionLookup) gin.Hand
 
 		privilegeGroup, active, err := lookup(c.Request.Context(), int(claims.AdminID))
 		if err != nil {
-			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": http.StatusInternalServerError, "message": "internal server error"})
+			api.AbortWithMessage(c, http.StatusInternalServerError, "internal server error")
 			return
 		}
 		if !active {

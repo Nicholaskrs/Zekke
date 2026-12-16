@@ -20,9 +20,8 @@ type UserRepositoryWrite struct {
 func (w *UserRepositoryWrite) Commit(ctx context.Context) error {
 	ctx, span := trace.Tracer("Zekke").Start(ctx, "UserCommitTx")
 	defer span.End()
-	transaction := w.transaction.Commit()
-	if transaction.Error != nil {
-		return transaction.Error
+	if err := w.transaction.Commit().Error; err != nil {
+		return helpers.Wrap(err)
 	}
 	return nil
 }
@@ -55,7 +54,10 @@ func (w *UserRepositoryWrite) CreateUser(param *model.User) (uint, error) {
 }
 
 func (w *UserRepositoryWrite) UpdateUser(param *model.User) error {
-	return w.transaction.Model(param).Where("id = ?", param.ID).Updates(param).Error
+	if err := w.transaction.Model(param).Where("id = ?", param.ID).Updates(param).Error; err != nil {
+		return helpers.Wrap(err)
+	}
+	return nil
 }
 
 func (w *UserRepositoryWrite) DeleteUserByID(id uint) error {

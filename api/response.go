@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"template-go/base/constants"
+	"template-go/util/logtrace"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
@@ -79,4 +80,13 @@ func ReturnResponse(c *gin.Context, module string, messageType constants.MethodT
 		Message: fmt.Sprintf("%s failed: %s", prefix, message),
 	})
 
+}
+
+// AbortWithMessage stops the request with the standard response body. It is used by
+// middleware, which has no module or method to describe.
+func AbortWithMessage(c *gin.Context, statusCode int, message string) {
+	c.AbortWithStatusJSON(statusCode, Response{
+		TraceID: logtrace.GetLogTrace(c).TraceId,
+		Message: message,
+	})
 }

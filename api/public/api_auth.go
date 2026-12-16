@@ -1,16 +1,11 @@
 package api
 
-import (
-	"template-go/api"
-)
-
 type AuthReq struct {
 	Username string `json:"username" binding:"required,ascii,max=255"`
 	Password string `json:"password" binding:"required,ascii,max=128"`
 }
 
 type AuthResp struct {
-	*api.Response
 	*Auth
 }
 

@@ -236,7 +236,7 @@ func (z *ZerologLog) Error(err error) Log {
 
 func (z *ZerologLog) PanicError(pErr interface{}) Log {
 	err, ok := pErr.(error)
-	if ok == false {
+	if !ok {
 		// Else treat as a value. Create an error.
 		err = errors.New(fmt.Sprintf("%v", pErr))
 	}

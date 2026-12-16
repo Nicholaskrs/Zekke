@@ -229,7 +229,7 @@ func (i *UserServiceImpl) GetUser(ctx context.Context, paramIn *GetUserIn) *GetU
 
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			resp.ErrorMessage = err.Error()
+			resp.ErrorMessage = "user not found"
 			resp.ErrorCode = http.StatusNotFound
 			return resp
 		}
@@ -251,7 +251,7 @@ func (i *UserServiceImpl) InsertFcmToken(ctx context.Context, paramIn *InsertFcm
 	usr, err := userRepo.FindUserByID(paramIn.UserID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			resp.ErrorMessage = err.Error()
+			resp.ErrorMessage = "user not found"
 			resp.ErrorCode = http.StatusNotFound
 			return resp
 		}
@@ -329,7 +329,7 @@ func (i *UserServiceImpl) GetUserFcmToken(ctx context.Context, paramIn *GetUserF
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			resp.ErrorCode = http.StatusNotFound
-			resp.ErrorMessage = err.Error()
+			resp.ErrorMessage = "user not found"
 			return resp
 		}
 		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "GetUserFcmToken(): failed to check userID exists")

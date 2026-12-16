@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/http"
 	"sync"
+	"template-go/api"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -66,10 +67,7 @@ func (r *RateLimiter) Middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !r.allow(c.ClientIP(), time.Now()) {
 			c.Header("Retry-After", "60")
-			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
-				"error":   http.StatusTooManyRequests,
-				"message": "Too many requests, try again later",
-			})
+			api.AbortWithMessage(c, http.StatusTooManyRequests, "Too many requests, try again later")
 			return
 		}
 		c.Next()

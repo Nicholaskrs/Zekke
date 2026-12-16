@@ -54,7 +54,7 @@ func (service *NotificationServiceImpl) SendPushNotification(ctx context.Context
 		UserID: in.UserID,
 	})
 
-	if getFcmTokenOut.Success == false {
+	if !getFcmTokenOut.Success {
 		resp.ErrorMessage = getFcmTokenOut.ErrorMessage
 		resp.ErrorCode = getFcmTokenOut.ErrorCode
 		return resp
@@ -76,7 +76,7 @@ func (service *NotificationServiceImpl) SendPushNotification(ctx context.Context
 			UserID: in.UserID,
 			Tokens: shouldRemovedTokens,
 		})
-		if removeFcmTokenOut.Success == false {
+		if !removeFcmTokenOut.Success {
 			resp.ErrorMessage = removeFcmTokenOut.ErrorMessage
 			resp.ErrorCode = removeFcmTokenOut.ErrorCode
 			return resp

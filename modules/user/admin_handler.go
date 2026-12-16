@@ -36,7 +36,10 @@ func (handler *UserAdminHandler) Login(c *gin.Context) {
 	}
 
 	// Call service
-	authOut := handler.UserAdminService.LoginUserAdmin(c,
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
+	defer cancel()
+
+	authOut := handler.UserAdminService.LoginUserAdmin(ctx,
 		&userSvc.LoginUserAdminIn{
 			Trace:    trace,
 			Username: request.Username,
@@ -70,7 +73,7 @@ func (handler *UserAdminHandler) FilterUser(c *gin.Context) {
 		api.ReturnBindError(c, "filter user", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
-	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
 	defer cancel()
 
 	// Get current user login role and id.
@@ -113,7 +116,7 @@ func (handler *UserAdminHandler) DeleteUser(c *gin.Context) {
 		api.ReturnBindError(c, "user", constants.MethodDelete, &request, err, trace.TraceId)
 		return
 	}
-	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
 	defer cancel()
 
 	// Get current user login role and id.
@@ -148,7 +151,7 @@ func (handler *UserAdminHandler) Refresh(c *gin.Context) {
 		api.ReturnBindError(c, "refresh", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
-	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
 	defer cancel()
 
 	// Call service.
@@ -180,10 +183,10 @@ func (handler *UserAdminHandler) ChangePassword(c *gin.Context) {
 	trace := logtrace.GetLogTrace(c)
 	request := adminApi.ChangePasswordReq{}
 	if err := c.ShouldBind(&request); err != nil {
-		api.ReturnBindError(c, "refresh", constants.MethodNull, &request, err, trace.TraceId)
+		api.ReturnBindError(c, "change password", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
-	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
 	defer cancel()
 
 	// Get current user login id.
@@ -200,17 +203,18 @@ func (handler *UserAdminHandler) ChangePassword(c *gin.Context) {
 	)
 
 	if !svcOut.Success {
-		api.ReturnResponse(c, "refresh", constants.MethodNull, nil, svcOut.ErrorMessage, svcOut.ErrorCode, trace.TraceId)
+		api.ReturnResponse(c, "change password", constants.MethodNull, nil, svcOut.ErrorMessage, svcOut.ErrorCode, trace.TraceId)
 		return
 	}
 
 	response = &adminApi.ChangePasswordResp{
+		AccessToken:  svcOut.AccessToken,
 		RefreshToken: svcOut.RefreshToken,
 		ExpiresIn:    svcOut.ExpireIn,
 	}
 
 	// Send response
-	api.ReturnResponse(c, "refresh", constants.MethodNull, response, "", http.StatusOK, trace.TraceId)
+	api.ReturnResponse(c, "change password", constants.MethodNull, response, "", http.StatusOK, trace.TraceId)
 }
 
 // RegisterNewAdmin used to register a new admin.
@@ -222,7 +226,7 @@ func (handler *UserAdminHandler) RegisterNewAdmin(c *gin.Context) {
 		api.ReturnBindError(c, "register admin", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
-	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
 	defer cancel()
 
 	// Get current user login id.

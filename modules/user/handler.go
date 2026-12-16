@@ -35,7 +35,10 @@ func (handler *UserHandler) Login(c *gin.Context) {
 	}
 
 	// Call service
-	authOut := handler.UserService.LoginUser(c,
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
+	defer cancel()
+
+	authOut := handler.UserService.LoginUser(ctx,
 		&userSvc.LoginUserIn{
 			Trace:    trace,
 			Username: request.Username,
@@ -103,7 +106,7 @@ func (handler *UserHandler) GetUserProfile(c *gin.Context) {
 	response := &apiPublic.GetUserProfileResp{}
 	trace := logtrace.GetLogTrace(c)
 
-	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
 	defer cancel()
 
 	// Get current user login role and id.
@@ -143,7 +146,10 @@ func (handler *UserHandler) InsertFcmToken(c *gin.Context) {
 	userID := c.GetInt(constants.ContextUserID)
 
 	// Call service
-	authOut := handler.UserService.InsertFcmToken(c,
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
+	defer cancel()
+
+	authOut := handler.UserService.InsertFcmToken(ctx,
 		&userSvc.InsertFcmTokenIn{
 			Trace:  trace,
 			UserID: uint(userID),
@@ -158,7 +164,7 @@ func (handler *UserHandler) InsertFcmToken(c *gin.Context) {
 	api.ReturnResponse(c, "fcm token", constants.MethodCreate, response, "", http.StatusOK, trace.TraceId)
 }
 
-// DeleteFcmToken used to insert user's fcm token for firebase purpose.
+// DeleteFcmToken used to delete user's fcm token for firebase purpose.
 func (handler *UserHandler) DeleteFcmToken(c *gin.Context) {
 	response := &apiPublic.DeleteFcmTokenResp{}
 	trace := logtrace.GetLogTrace(c)
@@ -172,19 +178,22 @@ func (handler *UserHandler) DeleteFcmToken(c *gin.Context) {
 	userID := c.GetInt(constants.ContextUserID)
 
 	// Call service
-	authOut := handler.UserService.DeleteFcmTokenBulk(c,
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
+	defer cancel()
+
+	authOut := handler.UserService.DeleteFcmTokenBulk(ctx,
 		&userSvc.DeleteFcmTokenBulkIn{
 			Trace:  trace,
 			UserID: uint(userID),
 			Tokens: []string{request.Token},
 		})
 	if !authOut.BaseOut.Success {
-		api.ReturnResponse(c, "login", constants.MethodNull, response, authOut.BaseOut.ErrorMessage, authOut.BaseOut.ErrorCode, trace.TraceId)
+		api.ReturnResponse(c, "fcm token", constants.MethodDelete, response, authOut.BaseOut.ErrorMessage, authOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
 
 	// Send response
-	api.ReturnResponse(c, "fcm token", constants.MethodNull, response, "", http.StatusOK, trace.TraceId)
+	api.ReturnResponse(c, "fcm token", constants.MethodDelete, response, "", http.StatusOK, trace.TraceId)
 }
 
 // Refresh used to get new access token.
@@ -196,7 +205,7 @@ func (handler *UserHandler) Refresh(c *gin.Context) {
 		api.ReturnBindError(c, "refresh", constants.MethodNull, &request, err, trace.TraceId)
 		return
 	}
-	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), constants.TransactionTimeOut)
 	defer cancel()
 
 	// Call service.

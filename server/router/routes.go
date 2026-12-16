@@ -1,6 +1,8 @@
 package routes
 
 import (
+	"net/http"
+	"template-go/api"
 	"template-go/core"
 	"template-go/server/middleware"
 	"time"
@@ -25,6 +27,6 @@ func RegisterRoutes(router *gin.Engine, deps *core.HandlerDependencies) {
 	registerInternalRoutes(router, deps)
 
 	router.NoRoute(func(c *gin.Context) {
-		c.JSON(404, gin.H{"error": 404, "message": "API Not found"})
+		api.AbortWithMessage(c, http.StatusNotFound, "API Not found")
 	})
 }

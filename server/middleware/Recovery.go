@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/http"
 	"runtime/debug"
+	"template-go/api"
 	"template-go/core/telemetry/logger"
 	"template-go/util/logtrace"
 
@@ -22,10 +23,7 @@ func Recovery(log logger.Logger) gin.HandlerFunc {
 					Str("stack", string(debug.Stack())).
 					Msg("recovered from panic")
 
-				c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
-					"trace_id": trace.TraceId,
-					"message":  "internal server error",
-				})
+				api.AbortWithMessage(c, http.StatusInternalServerError, "internal server error")
 			}
 		}()
 		c.Next()

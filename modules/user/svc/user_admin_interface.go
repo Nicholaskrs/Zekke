@@ -99,6 +99,7 @@ type AdminChangePasswordIn struct {
 
 type AdminChangePasswordOut struct {
 	dto.BaseOut
+	AccessToken  string
 	RefreshToken string
 	ExpireIn     int
 }
