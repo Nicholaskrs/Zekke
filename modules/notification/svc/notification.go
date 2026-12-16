@@ -3,7 +3,7 @@ package svc
 import (
 	"context"
 	"net/http"
-	logger2 "template-go/core/telemetry/logger"
+	"template-go/core/telemetry/logger"
 	userSvc "template-go/modules/user/svc"
 	"template-go/util/firebase"
 
@@ -13,7 +13,7 @@ import (
 type NotificationServiceImpl struct {
 	firebaseClient firebase.Sender
 	userService    userSvc.UserService
-	logger         logger2.Logger
+	logger         logger.Logger
 }
 
 func NewNotificationService(
@@ -23,7 +23,7 @@ func NewNotificationService(
 	return &NotificationServiceImpl{
 		firebaseClient: firebaseClient,
 		userService:    userService,
-		logger:         logger2.NewZerologLogger("NotificationService"),
+		logger:         logger.NewZerologLogger("NotificationService"),
 	}
 }
 

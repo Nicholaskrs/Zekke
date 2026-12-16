@@ -2,7 +2,7 @@ package firebase
 
 import (
 	"context"
-	logger2 "template-go/core/telemetry/logger"
+	"template-go/core/telemetry/logger"
 	"template-go/util/logtrace"
 
 	firebase "firebase.google.com/go/v4"
@@ -11,7 +11,7 @@ import (
 )
 
 func NewFirebaseClient(serviceAccountKeyPath string) *Client {
-	zerologLogger := logger2.NewZerologLogger("FirebaseClient")
+	zerologLogger := logger.NewZerologLogger("FirebaseClient")
 	trc := &logtrace.LogTrace{TraceId: "FirebaseClient"}
 	opt := option.WithAuthCredentialsFile(option.ServiceAccount, serviceAccountKeyPath)
 	app, err := firebase.NewApp(context.Background(), nil, opt)
@@ -32,7 +32,7 @@ func NewFirebaseClient(serviceAccountKeyPath string) *Client {
 
 type Client struct {
 	client *messaging.Client
-	logger logger2.Logger
+	logger logger.Logger
 }
 
 type Sender interface {
