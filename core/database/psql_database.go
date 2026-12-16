@@ -2,8 +2,7 @@ package database
 
 import (
 	"fmt"
-	"net"
-	"net/url"
+	"strings"
 	customLog "template-go/core/telemetry/logger"
 	"template-go/data/model"
 	"template-go/util/config"
@@ -32,17 +31,7 @@ func (*PsqlDatabase) SetupModels(log customLog.Logger, config *config.Config) *g
 	}
 
 	// Build a URL DSN so special characters in the credentials are escaped.
-	dsn := url.URL{
-		Scheme: "postgres",
-		User:   url.UserPassword(config.DbUser, config.DbPassword),
-		Host:   net.JoinHostPort(config.DbHost, config.DbPort),
-		Path:   config.DbName,
-	}
-	query := dsn.Query()
-	query.Set("sslmode", config.PostgresSslMode())
-	query.Set("TimeZone", config.DbTimezone)
-	dsn.RawQuery = query.Encode()
-	connName := dsn.String()
+	connName := PostgresDSN(*config, config.DbName)
 
 	gormConfig := &gorm.Config{
 		SkipDefaultTransaction: true,
@@ -104,4 +93,39 @@ func (*PsqlDatabase) SeedModels(log customLog.Logger, DB *gorm.DB, cfg *config.C
 		return err
 	}
 	return nil
+}
+
+// PostgresDSN returns a keyword/value connection string (host=... port=...) for
+// the given database. It is not a URL on purpose: GORM's postgres dialector reads
+// TimeZone from the raw DSN with a regex and passes it to time.LoadLocation
+// without unescaping, so a URL-encoded "Asia%2FJakarta" fails to load.
+func PostgresDSN(cfg config.Config, dbName string) string {
+	params := [][2]string{
+		{"host", cfg.DbHost},
+		{"port", cfg.DbPort},
+		{"user", cfg.DbUser},
+		{"password", cfg.DbPassword},
+		{"dbname", dbName},
+		{"sslmode", cfg.PostgresSslMode()},
+	}
+	// Omit an empty TimeZone: GORM would read the quoted '' as the zone name.
+	if cfg.DbTimezone != "" {
+		params = append(params, [2]string{"TimeZone", cfg.DbTimezone})
+	}
+
+	parts := make([]string, 0, len(params))
+	for _, p := range params {
+		parts = append(parts, p[0]+"="+quoteDSNValue(p[1]))
+	}
+	return strings.Join(parts, " ")
+}
+
+// quoteDSNValue quotes a keyword/value DSN value when libpq requires it: empty
+// values and values with whitespace, quotes or backslashes.
+func quoteDSNValue(value string) string {
+	if value != "" && strings.ContainsAny(value, " \t\n\r'\\") == false {
+		return value
+	}
+	escaped := strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(value)
+	return "'" + escaped + "'"
 }
