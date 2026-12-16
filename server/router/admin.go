@@ -13,9 +13,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func registerAdminRoutes(router *gin.Engine, deps *core.HandlerDependencies) {
+func registerAdminRoutes(router *gin.Engine, deps *core.HandlerDependencies, credentialGuard gin.HandlerFunc) {
 	admin := router.Group("/api/admin")
-	user.SetRouterAuthorizeAdmin(admin, deps.UserAdminService)
+	user.SetRouterAuthorizeAdmin(admin, deps.UserAdminService, credentialGuard)
 
 	authenticated := admin.Group("", middleware.AuthorizeAdminJWT(deps.Config, adminSessionLookup(deps.UserAdminService)))
 	user.SetRouterAuthenticatedAdmin(authenticated, deps.UserAdminService)

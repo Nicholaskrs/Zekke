@@ -43,6 +43,13 @@ func (i *UserServiceImpl) LoginUser(ctx context.Context, paramIn *LoginUserIn) *
 	// Find user based on its username
 	usr, err := userRepo.FindUserByUsername(paramIn.Username)
 	if err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "LoginUser(): failed to find user")
+			return resp
+		}
+		// Take as long as a real password check, so timing does not reveal
+		// whether the username exists.
+		helpers.VerifyDummyPassword(paramIn.Password)
 		resp.ErrorMessage = "invalid username or password"
 		resp.ErrorCode = http.StatusUnauthorized
 		return resp

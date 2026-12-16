@@ -6,16 +6,18 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func SetRouterAuthorize(masterGroup *gin.RouterGroup, userService userSvc.UserService) *gin.RouterGroup {
+// SetRouterAuthorize registers the unauthenticated credential routes. credentialGuards
+// (e.g. a rate limiter) run before login and refresh.
+func SetRouterAuthorize(masterGroup *gin.RouterGroup, userService userSvc.UserService, credentialGuards ...gin.HandlerFunc) *gin.RouterGroup {
 	handler := NewUserHandler(userService)
 	group := masterGroup.Group("/auth")
 	{
-		group.POST("/login", handler.Login)
+		group.POST("/login", append(credentialGuards, handler.Login)...)
 	}
 
 	// Refresh is authenticated by the refresh token itself, so it must stay reachable
 	// after the access token has expired.
-	masterGroup.POST("/user/refresh", handler.Refresh)
+	masterGroup.POST("/user/refresh", append(credentialGuards, handler.Refresh)...)
 
 	return group
 }
@@ -43,16 +45,18 @@ func SetRouterAuthenticated(masterGroup *gin.RouterGroup, userService userSvc.Us
 	return group
 }
 
-func SetRouterAuthorizeAdmin(masterGroup *gin.RouterGroup, userAdminService userSvc.UserAdminService) *gin.RouterGroup {
+// SetRouterAuthorizeAdmin registers the unauthenticated admin credential routes.
+// credentialGuards (e.g. a rate limiter) run before login and refresh.
+func SetRouterAuthorizeAdmin(masterGroup *gin.RouterGroup, userAdminService userSvc.UserAdminService, credentialGuards ...gin.HandlerFunc) *gin.RouterGroup {
 	handler := NewUserAdminHandler(userAdminService)
 	group := masterGroup.Group("/auth")
 	{
-		group.POST("/login", handler.Login)
+		group.POST("/login", append(credentialGuards, handler.Login)...)
 	}
 
 	// Refresh is authenticated by the refresh token itself, so it must stay reachable
 	// after the access token has expired.
-	masterGroup.POST("/user/refresh", handler.Refresh)
+	masterGroup.POST("/user/refresh", append(credentialGuards, handler.Refresh)...)
 
 	return group
 }

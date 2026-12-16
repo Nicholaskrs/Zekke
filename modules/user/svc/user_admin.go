@@ -50,6 +50,13 @@ func (i *UserAdminServiceImpl) LoginUserAdmin(ctx context.Context, paramIn *Logi
 	// Find user based on its username
 	user, err := repo.FindUserAdminByUsername(paramIn.Username)
 	if err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "LoginUserAdmin(): failed to find user")
+			return resp
+		}
+		// Take as long as a real password check, so timing does not reveal
+		// whether the username exists.
+		helpers.VerifyDummyPassword(paramIn.Password)
 		resp.ErrorMessage = "invalid username or password"
 		resp.ErrorCode = http.StatusUnauthorized
 		return resp

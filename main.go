@@ -89,6 +89,11 @@ func runServer(loadConfig config.Config, logger logger.Logger) error {
 	}
 
 	router := gin.New()
+	// By default gin trusts X-Forwarded-For from any peer, so clients could spoof
+	// their IP and escape per-IP rate limits. Trust only the configured proxies.
+	if err := router.SetTrustedProxies(loadConfig.TrustedProxyList()); err != nil {
+		return fmt.Errorf("invalid TRUSTED_PROXIES: %w", err)
+	}
 	router.Use(trace.GinHandler)
 	router.Use(logger.RouterLogger())
 	router.Use(metric.GinMiddleware())

@@ -29,6 +29,7 @@ type Config struct {
 	ApiKey                      string `mapstructure:"API_KEY"`
 	SeedAdminPassword           string `mapstructure:"SEED_ADMIN_PASSWORD"`
 	HostDomain                  string `mapstructure:"HOST_DOMAIN"`
+	TrustedProxies              string `mapstructure:"TRUSTED_PROXIES"`
 	ServerPort                  string `mapstructure:"SERVER_PORT"`
 	LogType                     string `mapstructure:"LOG_TYPE"`
 	LogLevel                    string `mapstructure:"LOG_LEVEL"`
@@ -132,4 +133,16 @@ func (c Config) ZerologLevel() (zerolog.Level, error) {
 		return zerolog.NoLevel, fmt.Errorf("LOG_LEVEL %q is not a valid level", c.LogLevel)
 	}
 	return level, nil
+}
+
+// TrustedProxyList returns the proxies (IPs or CIDRs) in TRUSTED_PROXIES whose
+// X-Forwarded-For header is trusted for the client IP. Empty means trust none.
+func (c Config) TrustedProxyList() []string {
+	var proxies []string
+	for _, proxy := range strings.Split(c.TrustedProxies, ",") {
+		if proxy = strings.TrimSpace(proxy); proxy != "" {
+			proxies = append(proxies, proxy)
+		}
+	}
+	return proxies
 }
