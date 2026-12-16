@@ -42,7 +42,7 @@ func TestRateLimiter_DropsIdleClients(t *testing.T) {
 	start := time.Now()
 	limiter.allow("10.0.0.1", start)
 	limiter.allow("10.0.0.2", start.Add(2*idleClientTTL))
-	if _, ok := limiter.clients["10.0.0.1"]; ok {
+	if _, ok := limiter.clients["10.0.0.1"]; ok == true {
 		t.Fatal("idle client was not removed")
 	}
 }

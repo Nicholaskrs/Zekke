@@ -32,7 +32,7 @@ func adminSessionLookup(service userSvc.UserAdminService) middleware.AdminSessio
 			Trace:       &logtrace.LogTrace{TraceId: "admin-session"},
 			UserAdminId: adminID,
 		})
-		if !out.Success {
+		if out.Success == false {
 			return "", false, errors.New(out.ErrorMessage)
 		}
 		return out.PrivilegeGroup, out.IsActive, nil

@@ -54,7 +54,7 @@ func (r *RateLimiter) allow(key string, now time.Time) bool {
 	}
 
 	client, ok := r.clients[key]
-	if !ok {
+	if ok == false {
 		client = &rateClient{limiter: rate.NewLimiter(r.limit, r.burst)}
 		r.clients[key] = client
 	}
@@ -65,7 +65,7 @@ func (r *RateLimiter) allow(key string, now time.Time) bool {
 // Middleware rejects requests over the limit with 429.
 func (r *RateLimiter) Middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if !r.allow(c.ClientIP(), time.Now()) {
+		if r.allow(c.ClientIP(), time.Now()) == false {
 			c.Header("Retry-After", "60")
 			api.AbortWithMessage(c, http.StatusTooManyRequests, "Too many requests, try again later")
 			return

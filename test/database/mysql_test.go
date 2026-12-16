@@ -25,7 +25,7 @@ import (
 // administrator in. It guards the MySQL path, which the PostgreSQL service tests do
 // not cover.
 func TestMySQL_MigrateSeedAndLogin(t *testing.T) {
-	if testing.Short() {
+	if testing.Short() == true {
 		t.Skip("starts a MySQL container")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -110,7 +110,7 @@ func TestMySQL_MigrateSeedAndLogin(t *testing.T) {
 		Username: "superuser",
 		Password: seedPassword,
 	})
-	if !login.Success {
+	if login.Success == false {
 		t.Fatalf("login failed: %d %s", login.ErrorCode, login.ErrorMessage)
 	}
 
@@ -118,7 +118,7 @@ func TestMySQL_MigrateSeedAndLogin(t *testing.T) {
 		Trace:        &logtrace.LogTrace{TraceId: "mysql-test"},
 		RefreshToken: login.RefreshToken,
 	})
-	if !refresh.Success {
+	if refresh.Success == false {
 		t.Fatalf("refresh failed: %d %s", refresh.ErrorCode, refresh.ErrorMessage)
 	}
 }

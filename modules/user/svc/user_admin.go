@@ -49,7 +49,7 @@ func (i *UserAdminServiceImpl) LoginUserAdmin(ctx context.Context, paramIn *Logi
 	// Find user based on its username
 	user, err := repo.FindUserAdminByUsername(paramIn.Username)
 	if err != nil {
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) == false {
 			helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "LoginUserAdmin(): failed to find user")
 			return resp
 		}
@@ -63,7 +63,7 @@ func (i *UserAdminServiceImpl) LoginUserAdmin(ctx context.Context, paramIn *Logi
 
 	// Validate password
 	isVerified := helpers.VerifyPassword(paramIn.Password, user.Password)
-	if !isVerified {
+	if isVerified == false {
 		resp.ErrorMessage = "invalid username or password"
 		resp.ErrorCode = http.StatusUnauthorized
 		return resp
@@ -226,12 +226,12 @@ func (i *UserAdminServiceImpl) DeleteUser(ctx context.Context, paramIn *AdminDel
 		PrivilegeGroup: paramIn.AdminPrivilegeGroup,
 		Privilege:      permission.PVDeleteUser,
 	})
-	if !hasPrivilegeOut.Success {
+	if hasPrivilegeOut.Success == false {
 		resp.ErrorMessage = hasPrivilegeOut.ErrorMessage
 		resp.ErrorCode = hasPrivilegeOut.ErrorCode
 		return resp
 	}
-	if !hasPrivilegeOut.IsAllowed {
+	if hasPrivilegeOut.IsAllowed == false {
 		resp.ErrorMessage = "User has no privilege"
 		resp.ErrorCode = http.StatusForbidden
 		return resp
@@ -247,7 +247,7 @@ func (i *UserAdminServiceImpl) DeleteUser(ctx context.Context, paramIn *AdminDel
 		Trace:       paramIn.Trace,
 		UserAdminId: paramIn.UserId,
 	})
-	if !groupOut.Success {
+	if groupOut.Success == false {
 		resp.ErrorMessage = groupOut.ErrorMessage
 		resp.ErrorCode = groupOut.ErrorCode
 		return resp
@@ -263,7 +263,7 @@ func (i *UserAdminServiceImpl) DeleteUser(ctx context.Context, paramIn *AdminDel
 	defer repo.Rollback(ctx)
 
 	if err := repo.DeleteUserByID(uint(paramIn.UserId)); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) == true {
 			resp.ErrorMessage = "user not found"
 			resp.ErrorCode = http.StatusNotFound
 			return resp
@@ -291,7 +291,7 @@ func (i *UserAdminServiceImpl) Refresh(ctx context.Context, paramIn *AdminRefres
 
 	refreshToken, err := repo.LockRefreshToken(h)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) == true {
 			resp.ErrorMessage = "Refresh token not found"
 			resp.ErrorCode = http.StatusNotFound
 			return resp
@@ -301,7 +301,7 @@ func (i *UserAdminServiceImpl) Refresh(ctx context.Context, paramIn *AdminRefres
 	}
 	now := helpers.TimeNow()
 
-	if refreshToken.ExpireAt.Before(now) || refreshToken.RevokedAt != nil {
+	if refreshToken.ExpireAt.Before(now) == true || refreshToken.RevokedAt != nil {
 		resp.ErrorMessage = "Token is expired"
 		resp.ErrorCode = http.StatusForbidden
 		return resp
@@ -328,7 +328,7 @@ func (i *UserAdminServiceImpl) Refresh(ctx context.Context, paramIn *AdminRefres
 	// Only an active admin can refresh here; user refresh tokens live in the same table.
 	user, err := repo.FindUserByID(refreshToken.UserID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) == true {
 			resp.ErrorMessage = "Refresh token not found"
 			resp.ErrorCode = http.StatusNotFound
 			return resp
@@ -352,7 +352,7 @@ func (i *UserAdminServiceImpl) Refresh(ctx context.Context, paramIn *AdminRefres
 		Trace:       paramIn.Trace,
 		UserAdminId: int(user.ID),
 	})
-	if !groupOut.Success {
+	if groupOut.Success == false {
 		resp.ErrorMessage = groupOut.ErrorMessage
 		resp.ErrorCode = groupOut.ErrorCode
 		return resp
@@ -438,7 +438,7 @@ func (i *UserAdminServiceImpl) ChangeAdminPassword(ctx context.Context, paramIn 
 
 	user, err := repo.FindUserByID(uint(paramIn.UserAdminId))
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) == true {
 			resp.ErrorMessage = "User not found"
 			resp.ErrorCode = http.StatusNotFound
 			return resp
@@ -450,7 +450,7 @@ func (i *UserAdminServiceImpl) ChangeAdminPassword(ctx context.Context, paramIn 
 
 	// Validate password
 	isVerified := helpers.VerifyPassword(paramIn.OldPassword, user.Password)
-	if !isVerified {
+	if isVerified == false {
 		resp.ErrorMessage = "invalid old password"
 		resp.ErrorCode = http.StatusBadRequest
 		return resp
@@ -636,7 +636,7 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "RegisterNewAdmin(): check username failed")
 		return resp
 	}
-	if isExists {
+	if isExists == true {
 		resp.ErrorMessage = "Username is already exists"
 		resp.ErrorCode = http.StatusBadRequest
 		return resp
@@ -647,7 +647,7 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "RegisterNewAdmin(): check email failed")
 		return resp
 	}
-	if isExists {
+	if isExists == true {
 		resp.ErrorMessage = "Email is already exists"
 		resp.ErrorCode = http.StatusBadRequest
 		return resp
@@ -680,7 +680,7 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 		TargetUserID:        int(newAdminId),
 		NewPrivilegeGroup:   paramIn.PrivilegeGroup,
 	})
-	if !assignOut.Success {
+	if assignOut.Success == false {
 		resp.ErrorMessage = assignOut.ErrorMessage
 		resp.ErrorCode = assignOut.ErrorCode
 		return resp
@@ -708,7 +708,7 @@ func (i *UserAdminServiceImpl) GetActiveAdminSession(ctx context.Context, paramI
 
 	user, err := repo.FindUserByID(uint(paramIn.UserAdminId))
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) == true {
 			// Deleted or unknown account: not active.
 			resp.Success = true
 			return resp
@@ -725,7 +725,7 @@ func (i *UserAdminServiceImpl) GetActiveAdminSession(ctx context.Context, paramI
 		Trace:       paramIn.Trace,
 		UserAdminId: int(user.ID),
 	})
-	if !groupOut.Success {
+	if groupOut.Success == false {
 		resp.ErrorMessage = groupOut.ErrorMessage
 		resp.ErrorCode = groupOut.ErrorCode
 		return resp

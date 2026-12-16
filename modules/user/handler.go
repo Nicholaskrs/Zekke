@@ -44,7 +44,7 @@ func (handler *UserHandler) Login(c *gin.Context) {
 			Username: request.Username,
 			Password: request.Password,
 		})
-	if !authOut.BaseOut.Success {
+	if authOut.BaseOut.Success == false {
 		api.ReturnResponse(c, "login", constants.MethodNull, response, authOut.BaseOut.ErrorMessage, authOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -92,7 +92,7 @@ func (handler *UserHandler) Register(c *gin.Context) {
 			UserRole: request.UserRole,
 		},
 	)
-	if !authOut.BaseOut.Success {
+	if authOut.BaseOut.Success == false {
 		api.ReturnResponse(c, "register", constants.MethodNull, response, authOut.BaseOut.ErrorMessage, authOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -120,7 +120,7 @@ func (handler *UserHandler) GetUserProfile(c *gin.Context) {
 		},
 	)
 
-	if !svcOut.Success {
+	if svcOut.Success == false {
 		api.ReturnResponse(c, "user", constants.MethodGet, response, svcOut.ErrorMessage, svcOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -155,7 +155,7 @@ func (handler *UserHandler) InsertFcmToken(c *gin.Context) {
 			UserID: uint(userID),
 			Token:  request.Token,
 		})
-	if !authOut.BaseOut.Success {
+	if authOut.BaseOut.Success == false {
 		api.ReturnResponse(c, "fcm token", constants.MethodCreate, response, authOut.BaseOut.ErrorMessage, authOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -187,7 +187,7 @@ func (handler *UserHandler) DeleteFcmToken(c *gin.Context) {
 			UserID: uint(userID),
 			Tokens: []string{request.Token},
 		})
-	if !authOut.BaseOut.Success {
+	if authOut.BaseOut.Success == false {
 		api.ReturnResponse(c, "fcm token", constants.MethodDelete, response, authOut.BaseOut.ErrorMessage, authOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -216,7 +216,7 @@ func (handler *UserHandler) Refresh(c *gin.Context) {
 		},
 	)
 
-	if !svcOut.Success {
+	if svcOut.Success == false {
 		api.ReturnResponse(c, "refresh", constants.MethodNull, nil, svcOut.ErrorMessage, svcOut.ErrorCode, trace.TraceId)
 		return
 	}

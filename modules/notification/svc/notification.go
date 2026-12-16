@@ -64,7 +64,7 @@ func (service *NotificationServiceImpl) SendPushNotification(ctx context.Context
 	for _, token := range tokens {
 		_, err := service.firebaseClient.Send(ctx, in.Title, in.Body, in.Data, token.FcmToken)
 		if err != nil {
-			if messaging.IsUnregistered(err) {
+			if messaging.IsUnregistered(err) == true {
 				shouldRemovedTokens = append(shouldRemovedTokens, token.FcmToken)
 			}
 		}

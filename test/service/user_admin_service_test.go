@@ -735,7 +735,7 @@ func TestUserAdminService_LoginUserAdmin(t *testing.T) {
 			assertEqual(t, "LoginUserAdmin() error code", tt.expected.errorCode, got.ErrorCode)
 			assertEqual(t, "GetAdminGroupPrivilege calls", tt.expected.privilegeGet, privilegeCalls)
 
-			if !tt.expected.success {
+			if tt.expected.success == false {
 				assertEqual(t, "RefreshTokenCount", initialTokens, f.UserQuery.CountRefreshTokens())
 				assertEqual(t, "Token", "", got.Token)
 				assertEqual(t, "RefreshToken", "", got.RefreshToken)
@@ -873,7 +873,7 @@ func TestUserAdminService_FilterUser(t *testing.T) {
 			assertEqual(t, "HasPrivilege calls", tt.expected.privilegeCalls, privilegeCalls)
 			assertEqual(t, "UserCount", initialCount, f.UserQuery.CountUsers())
 
-			if !tt.expected.success {
+			if tt.expected.success == false {
 				assertEqual(t, "FilterUser() users", 0, len(got.Users))
 				assertEqual(t, "FilterUser() total rows", 0, got.TotalRows)
 				return
@@ -1085,7 +1085,7 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 			// Soft delete: rows are never removed.
 			assertEqual(t, "UserCount", initialCount, f.UserQuery.CountUsers())
 
-			if !tt.expected.success {
+			if tt.expected.success == false {
 				assertEqual(t, "ActiveUserCount", initialActiveUserCount, f.UserQuery.CountActiveUsers())
 				return
 			}
@@ -1255,7 +1255,7 @@ func TestUserAdminService_Refresh(t *testing.T) {
 
 			after := f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
 
-			if !tt.expected.success {
+			if tt.expected.success == false {
 				assertEqual(t, "RefreshTokenCount", initialCount, f.UserQuery.CountRefreshTokens())
 				assertEqual(t, "AccessToken", "", got.AccessToken)
 				assertEqual(t, "RefreshToken", "", got.RefreshToken)
@@ -1431,7 +1431,7 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 			initialTokens := f.UserQuery.CountRefreshTokens()
 			var passwordBefore string
 			var tokensBefore []model.RefreshToken
-			if tt.expected.validUserId {
+			if tt.expected.validUserId == true {
 				passwordBefore = f.UserQuery.FindByID(uint(tt.input.UserId)).Password
 				tokensBefore = f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
 			}
@@ -1447,10 +1447,10 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 			assertEqual(t, "ChangeAdminPassword() error code", tt.expected.errorCode, got.ErrorCode)
 			assertEqual(t, "GetAdminGroupPrivilege calls", tt.expected.privilegeCalls, privilegeCalls)
 
-			if !tt.expected.success {
+			if tt.expected.success == false {
 				assertEqual(t, "RefreshTokenCount", initialTokens, f.UserQuery.CountRefreshTokens())
 				assertEqual(t, "RefreshToken", "", got.RefreshToken)
-				if !tt.expected.validUserId {
+				if tt.expected.validUserId == false {
 					return
 				}
 				assertEqual(t, "password unchanged", passwordBefore, f.UserQuery.FindByID(uint(tt.input.UserId)).Password)

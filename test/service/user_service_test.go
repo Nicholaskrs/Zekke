@@ -133,7 +133,7 @@ func TestUserService_LoginUser(t *testing.T) {
 			assertEqual(t, "LoginUser() success", tt.expected.success, got.Success)
 			assertEqual(t, "LoginUser() error code", tt.expected.errorCode, got.ErrorCode)
 
-			if !tt.expected.success {
+			if tt.expected.success == false {
 				assertEqual(t, "RefreshTokenCount", initialTokens, f.UserQuery.CountRefreshTokens())
 				assertEqual(t, "Token", "", got.Token)
 				assertEqual(t, "RefreshToken", "", got.RefreshToken)
@@ -251,7 +251,7 @@ func TestUserService_Register(t *testing.T) {
 			assertEqual(t, "Register() success", tt.expected.success, got.Success)
 			assertEqual(t, "Register() error code", tt.expected.errorCode, got.ErrorCode)
 
-			if !tt.expected.success {
+			if tt.expected.success == false {
 				assertEqual(t, "UserCount", initialCount, f.UserQuery.CountUsers())
 				return
 			}
@@ -339,7 +339,7 @@ func TestUserService_GetUser(t *testing.T) {
 			})
 			assertEqual(t, "UserCount", initialCount, f.UserQuery.CountUsers())
 
-			if !tt.expected.success {
+			if tt.expected.success == false {
 				assertNil(t, "GetUser() user", got.User)
 				assertFalse(t, "GetUser() success", got.Success)
 				assertEqual(t, "GetUser() error code", tt.expected.errorCode, got.ErrorCode)
@@ -437,12 +437,12 @@ func TestUserService_InsertFcmToken(t *testing.T) {
 			assertEqual(t, "InsertFcmToken() success", tt.expected.success, got.Success)
 			assertEqual(t, "InsertFcmToken() error code", tt.expected.errorCode, got.ErrorCode)
 
-			if !tt.expected.success {
+			if tt.expected.success == false {
 				assertEqual(t, "FcmTokenCount", initialCount, f.UserQuery.CountFcmTokens())
 				return
 			}
 
-			if tt.expected.noOperation {
+			if tt.expected.noOperation == true {
 				assertEqual(t, "FcmTokenCount", initialCount, f.UserQuery.CountFcmTokens())
 				return
 			}
@@ -612,7 +612,7 @@ func TestUserService_GetUserFcmToken(t *testing.T) {
 			assertEqual(t, "GetUserFcmToken() error code", tt.expected.errorCode, got.ErrorCode)
 			assertEqual(t, "FcmTokenCount", initialCount, f.UserQuery.CountFcmTokens())
 
-			if !tt.expected.success {
+			if tt.expected.success == false {
 				assertEqual(t, "GetUserFcmToken() tokens", 0, len(got.FcmTokens))
 				return
 			}
@@ -750,7 +750,7 @@ func TestUserService_Refresh(t *testing.T) {
 
 			after := f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
 
-			if !tt.expected.success {
+			if tt.expected.success == false {
 				assertEqual(t, "RefreshTokenCount", initialCount, f.UserQuery.CountRefreshTokens())
 				assertEqual(t, "AccessToken", "", got.AccessToken)
 				assertEqual(t, "RefreshToken", "", got.RefreshToken)

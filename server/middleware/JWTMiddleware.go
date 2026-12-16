@@ -19,7 +19,7 @@ const bearerSchema = "Bearer "
 // read: browsers attach them to cross-site requests, which would allow CSRF.
 func bearerToken(c *gin.Context) (string, bool) {
 	authHeader := c.GetHeader("Authorization")
-	if !strings.HasPrefix(authHeader, bearerSchema) {
+	if strings.HasPrefix(authHeader, bearerSchema) == false {
 		return "", false
 	}
 	token := strings.TrimSpace(authHeader[len(bearerSchema):])
@@ -34,7 +34,7 @@ func abortUnauthorized(c *gin.Context, message string) {
 func AuthorizeJWT(config config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tokenString, ok := bearerToken(c)
-		if !ok {
+		if ok == false {
 			abortUnauthorized(c, "Unauthorized access, Invalid/Missing token")
 			return
 		}
@@ -61,7 +61,7 @@ func AuthorizeJWT(config config.Config) gin.HandlerFunc {
 func AuthorizeAdminJWT(config config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tokenString, ok := bearerToken(c)
-		if !ok {
+		if ok == false {
 			abortUnauthorized(c, "Unauthorized access, Invalid/Missing token")
 			return
 		}
@@ -102,7 +102,7 @@ func RequireActiveAdmin(lookup AdminSessionLookup) gin.HandlerFunc {
 			api.AbortWithMessage(c, http.StatusInternalServerError, "internal server error")
 			return
 		}
-		if !active {
+		if active == false {
 			abortUnauthorized(c, "Unauthorized access, account is no longer active")
 			return
 		}

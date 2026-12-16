@@ -43,7 +43,7 @@ func (i *UserServiceImpl) LoginUser(ctx context.Context, paramIn *LoginUserIn) *
 	// Find user based on its username
 	usr, err := userRepo.FindUserByUsername(paramIn.Username)
 	if err != nil {
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) == false {
 			helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "LoginUser(): failed to find user")
 			return resp
 		}
@@ -57,7 +57,7 @@ func (i *UserServiceImpl) LoginUser(ctx context.Context, paramIn *LoginUserIn) *
 
 	// Validate password
 	isVerified := helpers.VerifyPassword(paramIn.Password, usr.Password)
-	if !isVerified {
+	if isVerified == false {
 		resp.ErrorMessage = "invalid username or password"
 		resp.ErrorCode = http.StatusUnauthorized
 		return resp
@@ -145,7 +145,7 @@ func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn)
 		return resp
 	}
 
-	if !isRoleExists {
+	if isRoleExists == false {
 		i.Logger.Warn(paramIn.Trace).Msg("Register(): role not found")
 		resp.ErrorMessage = "role not found"
 		resp.ErrorCode = http.StatusBadRequest
@@ -159,7 +159,7 @@ func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn)
 		return resp
 	}
 
-	if isUserExists {
+	if isUserExists == true {
 		resp.ErrorMessage = "username already exists"
 		resp.ErrorCode = http.StatusUnprocessableEntity
 		return resp
@@ -171,7 +171,7 @@ func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn)
 		return resp
 	}
 
-	if isEmailExists {
+	if isEmailExists == true {
 		resp.ErrorMessage = "email already exists"
 		resp.ErrorCode = http.StatusUnprocessableEntity
 		return resp
@@ -228,7 +228,7 @@ func (i *UserServiceImpl) GetUser(ctx context.Context, paramIn *GetUserIn) *GetU
 	usr, err := userRepo.FindUserByID(paramIn.UserID)
 
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) == true {
 			resp.ErrorMessage = "user not found"
 			resp.ErrorCode = http.StatusNotFound
 			return resp
@@ -250,7 +250,7 @@ func (i *UserServiceImpl) InsertFcmToken(ctx context.Context, paramIn *InsertFcm
 	// The user must exist and not be deleted.
 	_, err := userRepo.FindUserByID(paramIn.UserID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) == true {
 			resp.ErrorMessage = "user not found"
 			resp.ErrorCode = http.StatusNotFound
 			return resp
@@ -321,7 +321,7 @@ func (i *UserServiceImpl) GetUserFcmToken(ctx context.Context, paramIn *GetUserF
 	// The user must exist and not be deleted.
 	_, err := userRepo.FindUserByID(paramIn.UserID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) == true {
 			resp.ErrorCode = http.StatusNotFound
 			resp.ErrorMessage = "user not found"
 			return resp
@@ -353,7 +353,7 @@ func (i *UserServiceImpl) Refresh(ctx context.Context, paramIn *RefreshIn) *Refr
 
 	refreshToken, err := repo.LockRefreshToken(h)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) == true {
 			resp.ErrorMessage = "Refresh token not found"
 			resp.ErrorCode = http.StatusNotFound
 			return resp
@@ -364,7 +364,7 @@ func (i *UserServiceImpl) Refresh(ctx context.Context, paramIn *RefreshIn) *Refr
 	}
 	now := helpers.TimeNow()
 
-	if refreshToken.ExpireAt.Before(now) || refreshToken.RevokedAt != nil {
+	if refreshToken.ExpireAt.Before(now) == true || refreshToken.RevokedAt != nil {
 		resp.ErrorMessage = "Token is expired"
 		resp.ErrorCode = http.StatusForbidden
 		return resp
@@ -394,7 +394,7 @@ func (i *UserServiceImpl) Refresh(ctx context.Context, paramIn *RefreshIn) *Refr
 	// same table and must go through the admin endpoint.
 	usr, err := repo.FindUserByID(refreshToken.UserID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, gorm.ErrRecordNotFound) == true {
 			resp.ErrorMessage = "Refresh token not found"
 			resp.ErrorCode = http.StatusNotFound
 			return resp

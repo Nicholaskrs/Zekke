@@ -294,7 +294,7 @@ func (z *ZerologLog) Dur(key string, d time.Duration) Log {
 }
 
 func (z *ZerologLog) Detail(trace *logtrace.LogTrace) Log {
-	if trace.ShouldLogRequest.Load() {
+	if trace.ShouldLogRequest.Load() == true {
 		z.MarshalJson(traceReqKey, trace.Request)
 	}
 	return z

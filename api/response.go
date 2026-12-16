@@ -31,7 +31,7 @@ func messagePrefix(module string, messageType constants.MethodType) string {
 // The parser's error text is not sent to the client.
 func ReturnBindError(c *gin.Context, module string, messageType constants.MethodType, data interface{}, err error, traceID string) {
 	var ve validator.ValidationErrors
-	if errors.As(err, &ve) {
+	if errors.As(err, &ve) == true {
 		ReturnValidationError(c, module, messageType, data, ve, traceID)
 		return
 	}

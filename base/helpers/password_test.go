@@ -30,10 +30,10 @@ func TestHashPassword_VerifiesOnlyTheRightPassword(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !VerifyPassword("correct horse", hash) {
+	if VerifyPassword("correct horse", hash) == false {
 		t.Fatal("VerifyPassword() rejected the right password")
 	}
-	if VerifyPassword("wrong horse", hash) {
+	if VerifyPassword("wrong horse", hash) == true {
 		t.Fatal("VerifyPassword() accepted a wrong password")
 	}
 	other, err := HashPassword("correct horse")

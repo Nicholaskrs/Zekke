@@ -128,7 +128,7 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			if tt.cancelCtx {
+			if tt.cancelCtx == true {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
@@ -148,7 +148,7 @@ func TestPermissionAdminService_ChangeAdminPrivilegeRole(t *testing.T) {
 			assertEqual(t, "ChangeAdminPrivilegeRole() error message", tt.expected.errorMessage, got.ErrorMessage)
 
 			latestUserPrivilegeGroups := f.Query.GetAllUserPrivilegeGroup()
-			if tt.expected.success {
+			if tt.expected.success == true {
 				initUserPrivilegeGroups[uint(tt.input.TargetUserID)] = &model.UserPrivilegeGroup{
 					UserID:             uint(tt.input.TargetUserID),
 					PrivilegeGroupCode: tt.input.NewPrivilegeGroup,
@@ -242,7 +242,7 @@ func TestPermissionAdminService_InsertNewPrivilegeGroup(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			if tt.cancelCtx {
+			if tt.cancelCtx == true {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
@@ -371,7 +371,7 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			if tt.cancelCtx {
+			if tt.cancelCtx == true {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
@@ -472,7 +472,7 @@ func TestPermissionAdminService_HasPrivilege(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			if tt.cancelCtx {
+			if tt.cancelCtx == true {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
@@ -552,7 +552,7 @@ func TestPermissionAdminService_GetAdminGroupPrivilege(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			if tt.cancelCtx {
+			if tt.cancelCtx == true {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
@@ -648,7 +648,7 @@ func TestPermissionAdminService_CheckAdminGroupPrivilegeExists(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			if tt.cancelCtx {
+			if tt.cancelCtx == true {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
@@ -877,7 +877,7 @@ func TestPermissionAdminService_FilterPrivilegeGroupPrivileges(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			if tt.cancelCtx {
+			if tt.cancelCtx == true {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()

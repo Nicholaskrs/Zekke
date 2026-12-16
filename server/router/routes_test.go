@@ -128,7 +128,7 @@ func TestRouteAccessBoundaries(t *testing.T) {
 			if w.Code == http.StatusNotFound {
 				t.Fatalf("route not registered (404)")
 			}
-			if !tt.allowed {
+			if tt.allowed == false {
 				if w.Code != http.StatusUnauthorized {
 					t.Fatalf("status = %d, want 401", w.Code)
 				}
@@ -181,10 +181,10 @@ func TestPrivilegedAdminRoutesRecheckTheAccount(t *testing.T) {
 			req.Header.Set("Authorization", "Bearer "+admin)
 			router.ServeHTTP(w, req)
 
-			if tt.privileged && w.Code != http.StatusUnauthorized {
+			if tt.privileged == true && w.Code != http.StatusUnauthorized {
 				t.Fatalf("status = %d, want 401 for an inactive admin on a privileged route", w.Code)
 			}
-			if !tt.privileged && w.Code == http.StatusUnauthorized {
+			if tt.privileged == false && w.Code == http.StatusUnauthorized {
 				t.Fatalf("status = 401, want read routes to trust the token")
 			}
 		})

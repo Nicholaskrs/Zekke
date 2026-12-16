@@ -49,7 +49,7 @@ func LoadConfig(path string) (config Config, err error) {
 	v.AutomaticEnv()
 
 	if err = v.ReadInConfig(); err != nil {
-		if _, ok := err.(viper.ConfigFileNotFoundError); ok {
+		if _, ok := err.(viper.ConfigFileNotFoundError); ok == true {
 			return config, fmt.Errorf(
 				"config.env not found in %q: copy config.env.example to config.env and fill in the values",
 				path,
@@ -59,7 +59,7 @@ func LoadConfig(path string) (config Config, err error) {
 	}
 
 	err = v.Unmarshal(&config)
-	if password, ok := os.LookupEnv("SEED_ADMIN_PASSWORD"); ok {
+	if password, ok := os.LookupEnv("SEED_ADMIN_PASSWORD"); ok == true {
 		config.SeedAdminPassword = password
 	}
 	return config, err

@@ -35,7 +35,7 @@ func (handler *HealthCheckHandler) TestHealth(c *gin.Context) {
 
 	// Call service
 	healthCheckOut := handler.HealthCheckService.TestHealth(&svc.TestHealthIn{Trace: trace})
-	if !healthCheckOut.Success {
+	if healthCheckOut.Success == false {
 		api.ReturnResponse(c, "health", constants.MethodGet, response, healthCheckOut.ErrorMessage, healthCheckOut.ErrorCode, trace.TraceId)
 		return
 	}

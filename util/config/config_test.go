@@ -30,7 +30,7 @@ func TestValidateSecrets(t *testing.T) {
 				}
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+			if err == nil || strings.Contains(err.Error(), tt.wantErr) == false {
 				t.Fatalf("ValidateSecrets() error = %v, want it to contain %q", err, tt.wantErr)
 			}
 		})
@@ -42,10 +42,10 @@ func TestListSettings(t *testing.T) {
 		HostDomain:     " https://a.example/ ,,https://b.example",
 		TrustedProxies: "10.0.0.1, 10.1.0.0/16 ",
 	}
-	if got, want := cfg.AllowedOrigins(), []string{"https://a.example", "https://b.example"}; !reflect.DeepEqual(got, want) {
+	if got, want := cfg.AllowedOrigins(), []string{"https://a.example", "https://b.example"}; reflect.DeepEqual(got, want) == false {
 		t.Errorf("AllowedOrigins() = %v, want %v", got, want)
 	}
-	if got, want := cfg.TrustedProxyList(), []string{"10.0.0.1", "10.1.0.0/16"}; !reflect.DeepEqual(got, want) {
+	if got, want := cfg.TrustedProxyList(), []string{"10.0.0.1", "10.1.0.0/16"}; reflect.DeepEqual(got, want) == false {
 		t.Errorf("TrustedProxyList() = %v, want %v", got, want)
 	}
 	if got := (Config{}).AllowedOrigins(); got != nil {

@@ -135,7 +135,7 @@ func runServer(loadConfig config.Config, logger logger.Logger) error {
 
 	select {
 	case err := <-serveErr:
-		if !errors.Is(err, http.ErrServerClosed) {
+		if errors.Is(err, http.ErrServerClosed) == false {
 			return fmt.Errorf("http server: %w", err)
 		}
 		return nil

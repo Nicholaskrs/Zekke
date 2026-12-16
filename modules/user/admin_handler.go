@@ -45,7 +45,7 @@ func (handler *UserAdminHandler) Login(c *gin.Context) {
 			Username: request.Username,
 			Password: request.Password,
 		})
-	if !authOut.BaseOut.Success {
+	if authOut.BaseOut.Success == false {
 		api.ReturnResponse(c, "login", constants.MethodNull, response, authOut.BaseOut.ErrorMessage, authOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -93,7 +93,7 @@ func (handler *UserAdminHandler) FilterUser(c *gin.Context) {
 		},
 	)
 
-	if !svcOut.Success {
+	if svcOut.Success == false {
 		api.ReturnResponse(c, "filter user", constants.MethodGet, response, svcOut.ErrorMessage, svcOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -133,7 +133,7 @@ func (handler *UserAdminHandler) DeleteUser(c *gin.Context) {
 		},
 	)
 
-	if !svcOut.Success {
+	if svcOut.Success == false {
 		api.ReturnResponse(c, "user", constants.MethodDelete, nil, svcOut.ErrorMessage, svcOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -162,7 +162,7 @@ func (handler *UserAdminHandler) Refresh(c *gin.Context) {
 		},
 	)
 
-	if !svcOut.Success {
+	if svcOut.Success == false {
 		api.ReturnResponse(c, "refresh", constants.MethodNull, nil, svcOut.ErrorMessage, svcOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -202,7 +202,7 @@ func (handler *UserAdminHandler) ChangePassword(c *gin.Context) {
 		},
 	)
 
-	if !svcOut.Success {
+	if svcOut.Success == false {
 		api.ReturnResponse(c, "change password", constants.MethodNull, nil, svcOut.ErrorMessage, svcOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -247,7 +247,7 @@ func (handler *UserAdminHandler) RegisterNewAdmin(c *gin.Context) {
 		},
 	)
 
-	if !svcOut.Success {
+	if svcOut.Success == false {
 		api.ReturnResponse(c, "register admin", constants.MethodNull, nil, svcOut.ErrorMessage, svcOut.ErrorCode, trace.TraceId)
 		return
 	}

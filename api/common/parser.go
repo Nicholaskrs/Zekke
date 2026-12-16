@@ -9,7 +9,7 @@ const (
 )
 
 func ToDateString(t time.Time) string {
-	if t.IsZero() {
+	if t.IsZero() == true {
 		return ""
 	}
 	return t.Format(defaultDateTimeFormat)

@@ -117,7 +117,7 @@ func (u *UserFixture) SeedRefreshToken(t *testing.T, row RefreshTokenRow) *model
 	currTime := helpers.TimeNow()
 
 	expireAt := row.ExpireAt
-	if expireAt.IsZero() {
+	if expireAt.IsZero() == true {
 		expireAt = currTime.Add(time.Hour)
 	}
 

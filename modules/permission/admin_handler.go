@@ -49,7 +49,7 @@ func (h *PermissionAdminHandler) CreatePrivilegeGroup(c *gin.Context) {
 			PrivilegeGroup:      request.PrivilegeGroup,
 			Description:         request.Description,
 		})
-	if !privilegeOut.BaseOut.Success {
+	if privilegeOut.BaseOut.Success == false {
 		api.ReturnResponse(c, "privilege group", constants.MethodCreate, response, privilegeOut.BaseOut.ErrorMessage, privilegeOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -83,7 +83,7 @@ func (h *PermissionAdminHandler) AssignPrivilegeToGroup(c *gin.Context) {
 			TargetPrivilegeGroup: request.PrivilegeGroup,
 			PrivilegeCode:        request.PrivilegeCode,
 		})
-	if !privilegeOut.BaseOut.Success {
+	if privilegeOut.BaseOut.Success == false {
 		api.ReturnResponse(c, "assign privilege to privilege group", constants.MethodNull, response, privilegeOut.BaseOut.ErrorMessage, privilegeOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -117,7 +117,7 @@ func (h *PermissionAdminHandler) FilterAdminGroup(c *gin.Context) {
 			Page:                request.Page,
 			Limit:               request.GetLimit(),
 		})
-	if !privilegeOut.BaseOut.Success {
+	if privilegeOut.BaseOut.Success == false {
 		api.ReturnResponse(c, "privilege group", constants.MethodGet, response, privilegeOut.BaseOut.ErrorMessage, privilegeOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -156,7 +156,7 @@ func (h *PermissionAdminHandler) AssignAdminUserToPrivilegeGroup(c *gin.Context)
 			TargetUserID:        request.TargetUserID,
 			NewPrivilegeGroup:   request.NewPrivilegeGroup,
 		})
-	if !privilegeOut.BaseOut.Success {
+	if privilegeOut.BaseOut.Success == false {
 		api.ReturnResponse(c, "assign privilege group to user", constants.MethodNull, response, privilegeOut.BaseOut.ErrorMessage, privilegeOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}
@@ -191,7 +191,7 @@ func (h *PermissionAdminHandler) FilterPrivilegeGroupPrivileges(c *gin.Context) 
 			Limit:               request.GetLimit(),
 			PrivilegeGroup:      request.PrivilegeGroup,
 		})
-	if !privilegeOut.BaseOut.Success {
+	if privilegeOut.BaseOut.Success == false {
 		api.ReturnResponse(c, "privilege", constants.MethodGet, response, privilegeOut.BaseOut.ErrorMessage, privilegeOut.BaseOut.ErrorCode, trace.TraceId)
 		return
 	}

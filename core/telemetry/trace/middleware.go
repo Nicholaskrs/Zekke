@@ -18,7 +18,7 @@ func GinHandler(c *gin.Context) {
 	c.Request = c.Request.WithContext(ctx)
 	spanCtx := span.SpanContext()
 	traceId := ""
-	if spanCtx.IsValid() {
+	if spanCtx.IsValid() == true {
 		traceId = spanCtx.TraceID().String()
 	} else {
 		traceId = uuid.New().String() // fallback so logs still correlate even with OTel off
