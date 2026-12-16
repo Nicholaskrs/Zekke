@@ -1,7 +1,7 @@
 package permission
 
 import (
-	dto "template-go/base/base"
+	"template-go/base/dto"
 )
 
 type FilterPrivilegeGroup struct {

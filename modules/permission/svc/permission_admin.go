@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 	"sync"
-	dto "template-go/base/base"
+	"template-go/base/dto"
 	"template-go/base/helpers"
 	"template-go/core/telemetry/logger"
 	"template-go/data/model"

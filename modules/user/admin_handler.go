@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"template-go/api"
 	adminApi "template-go/api/admin"
-	dto "template-go/base/base"
 	"template-go/base/constants"
+	"template-go/base/dto"
 	userSvc "template-go/modules/user/svc"
 	"template-go/util/logtrace"
 

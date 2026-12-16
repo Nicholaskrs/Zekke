@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	dto "template-go/base/base"
+	"template-go/base/dto"
 	"template-go/core/telemetry/logger"
 	"template-go/util/logtrace"
 )

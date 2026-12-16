@@ -2,7 +2,7 @@ package svc
 
 import (
 	"context"
-	dto "template-go/base/base"
+	"template-go/base/dto"
 	"template-go/data/model"
 	"template-go/util/logtrace"
 )
