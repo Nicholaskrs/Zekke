@@ -11,7 +11,7 @@ type User struct {
 	Password   string     `gorm:"column:password;type:varchar(255)"`
 	FullName   string     `gorm:"column:full_name;type:varchar(255)"`
 	Role       string     `gorm:"column:role;type:varchar(255)"`
-	DeletedAt  *time.Time `gorm:"column:deleted_at;type:timestamptz"`
+	DeletedAt  *time.Time `gorm:"column:deleted_at"`
 	Timestamp  *Timestamp `gorm:"embedded"`
 }
 
@@ -34,9 +34,9 @@ type RefreshToken struct {
 	UserID    uint       `gorm:"column:user_id;type:int"`
 	FamilyID  string     `gorm:"column:family_id;type:varchar(36)"`
 	TokenHash string     `gorm:"column:token_hash;type:text"`
-	ExpireAt  *time.Time `gorm:"column:expire_at;type:timestamptz"`
-	UsedAt    *time.Time `gorm:"column:used_at;type:timestamptz"`
-	RevokedAt *time.Time `gorm:"column:revoked_at;type:timestamptz"`
+	ExpireAt  *time.Time `gorm:"column:expire_at"`
+	UsedAt    *time.Time `gorm:"column:used_at"`
+	RevokedAt *time.Time `gorm:"column:revoked_at"`
 	Timestamp *Timestamp `gorm:"embedded"`
 }
 
