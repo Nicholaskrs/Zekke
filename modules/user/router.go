@@ -13,6 +13,10 @@ func SetRouterAuthorize(masterGroup *gin.RouterGroup, userService userSvc.UserSe
 		group.POST("/login", handler.Login)
 	}
 
+	// Refresh is authenticated by the refresh token itself, so it must stay reachable
+	// after the access token has expired.
+	masterGroup.POST("/user/refresh", handler.Refresh)
+
 	return group
 }
 
@@ -30,7 +34,6 @@ func SetRouterAuthenticated(masterGroup *gin.RouterGroup, userService userSvc.Us
 	handler := NewUserHandler(userService)
 	group := masterGroup.Group("/user")
 	{
-		group.POST("/refresh", handler.Refresh)
 		group.GET("/profile", handler.GetUserProfile)
 		group.POST("/fcm-token/insert", handler.InsertFcmToken)
 		group.POST("/fcm-token/delete", handler.DeleteFcmToken)
@@ -47,6 +50,10 @@ func SetRouterAuthorizeAdmin(masterGroup *gin.RouterGroup, userAdminService user
 		group.POST("/login", handler.Login)
 	}
 
+	// Refresh is authenticated by the refresh token itself, so it must stay reachable
+	// after the access token has expired.
+	masterGroup.POST("/user/refresh", handler.Refresh)
+
 	return group
 }
 
@@ -57,7 +64,6 @@ func SetRouterAuthenticatedAdmin(masterGroup *gin.RouterGroup, userAdminService 
 
 		group.POST("/filter", handler.FilterUser)
 		group.DELETE("/user", handler.DeleteUser)
-		group.POST("/refresh", handler.Refresh)
 		group.POST("/change-password", handler.ChangePassword)
 		group.POST("/register", handler.RegisterNewAdmin)
 

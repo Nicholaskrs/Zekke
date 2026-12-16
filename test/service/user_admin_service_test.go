@@ -1082,6 +1082,7 @@ func TestUserAdminService_Refresh(t *testing.T) {
 		{Username: "admin-a", Email: "admin-a@test.com", Role: "Admin"},
 		{Username: "admin-b", Role: "Admin"},
 		{Username: "deleted-admin", Role: "Admin", DeletedAt: new(now)},
+		{Username: "plain-user", Role: "User"},
 	})
 
 	// {{UserPrivilegeGroup table}}
@@ -1106,6 +1107,7 @@ func TestUserAdminService_Refresh(t *testing.T) {
 		{UserID: users[0].ID, Token: "used", Family: "fam-us", UsedAt: new(now)},
 		{UserID: users[1].ID, Token: "b-token", Family: "fam-b"},
 		{UserID: users[2].ID, Token: "deleted-token", Family: "fam-dl"},
+		{UserID: users[3].ID, Token: "user-token", Family: "fam-us2"},
 	})
 
 	// Cases are sequential: the replay case depends on the success case before it.
@@ -1146,14 +1148,14 @@ func TestUserAdminService_Refresh(t *testing.T) {
 			expected: expected{errorCode: http.StatusNotFound},
 		},
 		{
-			name:     "rejects a token owned by another admin",
-			input:    input{UserId: int(users[0].ID), RefreshToken: "b-token"},
+			name:     "rejects a normal user's refresh token",
+			input:    input{UserId: int(users[3].ID), RefreshToken: "user-token"},
 			expected: expected{errorCode: http.StatusNotFound},
 		},
 		{
-			name:     "soft deleted owner rolls the rotation back",
+			name:     "rejects a token whose owner is soft deleted",
 			input:    input{UserId: int(users[2].ID), RefreshToken: "deleted-token"},
-			expected: expected{errorCode: http.StatusInternalServerError},
+			expected: expected{errorCode: http.StatusNotFound},
 		},
 	}
 
@@ -1168,7 +1170,6 @@ func TestUserAdminService_Refresh(t *testing.T) {
 
 			got := f.AdminService.Refresh(context.Background(), &userSvc.AdminRefreshIn{
 				Trace:        fixture.TestTrace(),
-				AdminUserId:  tt.input.UserId,
 				RefreshToken: tt.input.RefreshToken,
 			})
 			assertEqual(t, "Refresh() success", tt.expected.success, got.Success)

@@ -341,7 +341,7 @@ func (i *UserServiceImpl) Refresh(ctx context.Context, paramIn *RefreshIn) *Refr
 	repo := i.UserStorage.NewUserRepositoryWrite(ctx)
 	defer repo.Rollback(ctx)
 
-	refreshToken, err := repo.LockRefreshToken(paramIn.UserId, h)
+	refreshToken, err := repo.LockRefreshToken(h)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			resp.ErrorMessage = "Refresh token not found"
@@ -385,18 +385,28 @@ func (i *UserServiceImpl) Refresh(ctx context.Context, paramIn *RefreshIn) *Refr
 
 	}
 
+	// Only an active, non-admin user can refresh here. Admin refresh tokens live in the
+	// same table and must go through the admin endpoint.
+	usr, err := repo.FindUserByID(refreshToken.UserID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			resp.ErrorMessage = "Refresh token not found"
+			resp.ErrorCode = http.StatusNotFound
+			return resp
+		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to get user")
+		return resp
+	}
+	if usr.Role == constants.RoleAdmin {
+		resp.ErrorMessage = "Refresh token not found"
+		resp.ErrorCode = http.StatusNotFound
+		return resp
+	}
+
 	err = repo.UseRefreshToken(int(refreshToken.ID))
 	if err != nil {
 		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to use refresh token")
 		return resp
-
-	}
-
-	usr, err := repo.FindUserByID(refreshToken.UserID)
-	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to use get userid")
-		return resp
-
 	}
 
 	token, err := i.generateToken(usr.ID, usr.Email, usr.FullName, usr.Role)
@@ -440,6 +450,6 @@ func (i *UserServiceImpl) Refresh(ctx context.Context, paramIn *RefreshIn) *Refr
 	resp.Success = true
 	resp.RefreshToken = newRefreshToken
 	resp.AccessToken = token
-	resp.ExpireIn = int(constants.RefreshTTL.Seconds())
+	resp.ExpireIn = int(constants.AccessTTL.Seconds())
 	return resp
 }

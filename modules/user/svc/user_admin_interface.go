@@ -19,7 +19,8 @@ type UserAdminService interface {
 	DeleteUser(ctx context.Context, paramIn *AdminDeleteUserIn) *AdminDeleteUserOut
 
 	// Refresh exchanges a valid refresh token for a brand-new token pair. The presented
-	// refresh token is consumed and can never be used again (rotation).
+	// refresh token is consumed and can never be used again (rotation). It does not
+	// require a valid access token, so clients can refresh after it expires.
 	Refresh(ctx context.Context, paramIn *AdminRefreshIn) *AdminRefreshOut
 
 	// ChangeAdminPassword used to update admin's password.
@@ -74,7 +75,6 @@ type AdminDeleteUserOut struct {
 
 type AdminRefreshIn struct {
 	Trace        *logtrace.LogTrace
-	AdminUserId  int
 	RefreshToken string
 }
 

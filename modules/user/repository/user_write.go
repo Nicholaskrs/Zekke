@@ -93,7 +93,8 @@ func (w *UserRepositoryWrite) InsertRefreshToken(param *model.RefreshToken) erro
 	return nil
 }
 
-func (w *UserRepositoryWrite) LockRefreshToken(userId int, tokenHash string) (*model.RefreshToken, error) {
+// LockRefreshToken finds a refresh token by its hash and locks the row for update.
+func (w *UserRepositoryWrite) LockRefreshToken(tokenHash string) (*model.RefreshToken, error) {
 	var refreshToken model.RefreshToken
 	if err := w.transaction.Clauses(
 		clause.Locking{
@@ -101,7 +102,6 @@ func (w *UserRepositoryWrite) LockRefreshToken(userId int, tokenHash string) (*m
 		},
 	).
 		Where("token_hash = ?", tokenHash).
-		Where("user_id = ?", userId).
 		First(&refreshToken).Error; err != nil {
 		return nil, helpers.Wrap(err)
 	}

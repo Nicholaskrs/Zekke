@@ -24,6 +24,9 @@ type UserService interface {
 
 	GetUserFcmToken(ctx context.Context, paramIn *GetUserFcmTokenIn) *GetUserFcmTokenOut
 
+	// Refresh exchanges a valid refresh token for a new access token and a new refresh
+	// token. The presented refresh token is consumed (rotation). It does not require
+	// a valid access token, so clients can refresh after the access token expires.
 	Refresh(ctx context.Context, paramIn *RefreshIn) *RefreshOut
 }
 
@@ -107,7 +110,6 @@ type GetUserFcmTokenOut struct {
 
 type RefreshIn struct {
 	Trace        *logtrace.LogTrace
-	UserId       int
 	RefreshToken string
 }
 

@@ -259,7 +259,7 @@ func (i *UserAdminServiceImpl) Refresh(ctx context.Context, paramIn *AdminRefres
 	repo := i.UserStorage.NewUserRepositoryWrite(ctx)
 	defer repo.Rollback(ctx)
 
-	refreshToken, err := repo.LockRefreshToken(paramIn.AdminUserId, h)
+	refreshToken, err := repo.LockRefreshToken(h)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			resp.ErrorMessage = "Refresh token not found"
@@ -299,15 +299,26 @@ func (i *UserAdminServiceImpl) Refresh(ctx context.Context, paramIn *AdminRefres
 
 	}
 
-	err = repo.UseRefreshToken(int(refreshToken.ID))
+	// Only an active admin can refresh here; user refresh tokens live in the same table.
+	user, err := repo.FindUserByID(refreshToken.UserID)
 	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to use refresh token")
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			resp.ErrorMessage = "Refresh token not found"
+			resp.ErrorCode = http.StatusNotFound
+			return resp
+		}
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to get user")
+		return resp
+	}
+	if user.Role != constants.RoleAdmin {
+		resp.ErrorMessage = "Refresh token not found"
+		resp.ErrorCode = http.StatusNotFound
 		return resp
 	}
 
-	user, err := repo.FindUserByID(refreshToken.UserID)
+	err = repo.UseRefreshToken(int(refreshToken.ID))
 	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to use get userid")
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to use refresh token")
 		return resp
 	}
 
@@ -595,7 +606,7 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 		Email:      strings.ToLower(paramIn.Email),
 		Password:   passwordHash,
 		FullName:   paramIn.FullName,
-		Role:       "Admin",
+		Role:       constants.RoleAdmin,
 		Timestamp: &model.Timestamp{
 			CreatedTs:     now,
 			LastUpdatedTs: now,

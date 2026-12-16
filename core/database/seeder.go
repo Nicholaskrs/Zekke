@@ -2,6 +2,7 @@ package database
 
 import (
 	"fmt"
+	"template-go/base/constants"
 	"template-go/base/helpers"
 	"template-go/core/telemetry/logger"
 	"template-go/data/model"
@@ -80,7 +81,7 @@ func initSeeder(DB *gorm.DB, password string, log logger.Logger) (err error) {
 			Email:      "superuser@admin.com",
 			Password:   hashed,
 			FullName:   "Super User",
-			Role:       "Admin",
+			Role:       constants.RoleAdmin,
 			Timestamp: &model.Timestamp{
 				CreatedTs:     now,
 				LastUpdatedTs: now,

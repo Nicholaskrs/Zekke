@@ -221,15 +221,11 @@ func (handler *UserHandler) Refresh(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
 	defer cancel()
 
-	// Get current user login id.
-	userID := c.GetInt(constants.ContextUserID)
-
 	// Call service.
 	svcOut := handler.UserService.Refresh(ctx,
 		&userSvc.RefreshIn{
 			Trace:        trace,
 			RefreshToken: request.RefreshToken,
-			UserId:       userID,
 		},
 	)
 
@@ -239,6 +235,7 @@ func (handler *UserHandler) Refresh(c *gin.Context) {
 	}
 
 	response = &apiPublic.RefreshResp{
+		AccessToken:  svcOut.AccessToken,
 		RefreshToken: svcOut.RefreshToken,
 		ExpiresIn:    svcOut.ExpireIn,
 	}

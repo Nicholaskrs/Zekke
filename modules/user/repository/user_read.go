@@ -1,6 +1,7 @@
 package user
 
 import (
+	"template-go/base/constants"
 	"template-go/base/helpers"
 	"template-go/data/model"
 
@@ -14,7 +15,7 @@ type UserRepositoryRead struct {
 // FindUserByUsername retrieves a user by their username.
 func (r *UserRepositoryRead) FindUserByUsername(username string) (*model.User, error) {
 	var user model.User
-	if err := r.transaction.Where("username = ?", username).Where("role != ?", "Admin").Where("deleted_at IS NULL").First(&user).Error; err != nil {
+	if err := r.transaction.Where("username = ?", username).Where("role != ?", constants.RoleAdmin).Where("deleted_at IS NULL").First(&user).Error; err != nil {
 		return nil, helpers.Wrap(err)
 	}
 	return &user, nil
@@ -23,7 +24,7 @@ func (r *UserRepositoryRead) FindUserByUsername(username string) (*model.User, e
 // FindUserAdminByUsername retrieves a admin by their username.
 func (r *UserRepositoryRead) FindUserAdminByUsername(username string) (*model.User, error) {
 	var user model.User
-	if err := r.transaction.Where("username = ?", username).Where("role = ?", "Admin").Where("deleted_at IS NULL").First(&user).Error; err != nil {
+	if err := r.transaction.Where("username = ?", username).Where("role = ?", constants.RoleAdmin).Where("deleted_at IS NULL").First(&user).Error; err != nil {
 		return nil, helpers.Wrap(err)
 	}
 	return &user, nil

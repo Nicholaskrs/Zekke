@@ -658,6 +658,7 @@ func TestUserService_Refresh(t *testing.T) {
 		{Username: "alice", Email: "alice@test.com"},
 		{Username: "bob"},
 		{Username: "deleted-user", DeletedAt: new(now)},
+		{Username: "an-admin", Role: "Admin"},
 	})
 
 	// {{RefreshToken table}}
@@ -680,6 +681,7 @@ func TestUserService_Refresh(t *testing.T) {
 		{UserID: users[0].ID, Token: "sibling", Family: "fam-us"},
 		{UserID: users[1].ID, Token: "bob-token", Family: "fam-bo"},
 		{UserID: users[2].ID, Token: "deleted-token", Family: "fam-dl"},
+		{UserID: users[3].ID, Token: "admin-token", Family: "fam-ad"},
 	})
 
 	tests := []testCase{
@@ -689,11 +691,6 @@ func TestUserService_Refresh(t *testing.T) {
 			expected: expected{success: true},
 		},
 
-		{
-			name:     "reject invalid User ID",
-			input:    input{UserId: 999999, RefreshToken: "valid"},
-			expected: expected{errorCode: http.StatusNotFound},
-		},
 		{
 			name:     "replaying a consumed token revokes its whole family",
 			input:    input{UserId: int(users[0].ID), RefreshToken: "valid"},
@@ -725,14 +722,14 @@ func TestUserService_Refresh(t *testing.T) {
 			expected: expected{errorCode: http.StatusNotFound},
 		},
 		{
-			name:     "rejects a token owned by another user",
-			input:    input{UserId: int(users[0].ID), RefreshToken: "bob-token"},
+			name:     "rejects an admin's refresh token",
+			input:    input{UserId: int(users[3].ID), RefreshToken: "admin-token"},
 			expected: expected{errorCode: http.StatusNotFound},
 		},
 		{
-			name:     "soft deleted owner rolls the rotation back",
+			name:     "rejects a token whose owner is soft deleted",
 			input:    input{UserId: int(users[2].ID), RefreshToken: "deleted-token"},
-			expected: expected{errorCode: http.StatusInternalServerError},
+			expected: expected{errorCode: http.StatusNotFound},
 		},
 	}
 
@@ -748,7 +745,6 @@ func TestUserService_Refresh(t *testing.T) {
 
 			got := f.Service.Refresh(context.Background(), &userSvc.RefreshIn{
 				Trace:        fixture.TestTrace(),
-				UserId:       int(tt.input.UserId),
 				RefreshToken: tt.input.RefreshToken,
 			})
 			assertEqual(t, "Refresh() success", tt.expected.success, got.Success)
@@ -780,7 +776,7 @@ func TestUserService_Refresh(t *testing.T) {
 			}
 
 			assertEqual(t, "RefreshTokenCount", initialCount+1, f.UserQuery.CountRefreshTokens())
-			assertEqual(t, "ExpireIn", int(constants.RefreshTTL.Seconds()), got.ExpireIn)
+			assertEqual(t, "ExpireIn", int(constants.AccessTTL.Seconds()), got.ExpireIn)
 
 			claims := parseUserClaims(t, got.AccessToken)
 			assertEqual(t, "claims.ID", uint(tt.input.UserId), claims.ID)

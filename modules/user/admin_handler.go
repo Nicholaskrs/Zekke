@@ -172,15 +172,11 @@ func (handler *UserAdminHandler) Refresh(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c, constants.TransactionTimeOut)
 	defer cancel()
 
-	// Get current user login id.
-	userID := c.GetInt(constants.ContextAdminID)
-
 	// Call service.
 	svcOut := handler.UserAdminService.Refresh(ctx,
 		&userSvc.AdminRefreshIn{
 			Trace:        trace,
 			RefreshToken: request.RefreshToken,
-			AdminUserId:  userID,
 		},
 	)
 
@@ -190,6 +186,7 @@ func (handler *UserAdminHandler) Refresh(c *gin.Context) {
 	}
 
 	response = &adminApi.RefreshResp{
+		AccessToken:  svcOut.AccessToken,
 		RefreshToken: svcOut.RefreshToken,
 		ExpiresIn:    svcOut.ExpireIn,
 	}
