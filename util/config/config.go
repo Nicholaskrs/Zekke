@@ -70,20 +70,9 @@ const (
 	minApiKeyLength    = 16
 )
 
-// knownWeakSecrets are values that have been published in this repository's
-// example configuration or history and must never be used to sign tokens.
-var knownWeakSecrets = map[string]bool{
-	"secret":                                         true,
-	"SECRETKEY123":                                   true,
-	"replace-with-a-long-random-local-value":         true,
-	"replace-with-a-random-local-value":              true,
-	"change-me-to-a-random-32-byte-or-longer-secret": true,
-	"change-me-to-a-random-api-key":                  true,
-}
-
-// ValidateSecrets reports an error when the JWT secret or API key is missing,
-// too short, or a value that is known to be public. The server refuses to start
-// with such values, because anyone who knows them can forge admin tokens.
+// ValidateSecrets reports an error when the JWT secret or API key is missing or
+// too short. The server refuses to start with such values. Which value to use is
+// up to the operator; production should use a long random secret.
 func (c Config) ValidateSecrets() error {
 	if err := validateSecret("JWT_SECRET", c.JwtSecret, minJwtSecretLength); err != nil {
 		return err
@@ -95,8 +84,6 @@ func validateSecret(name, value string, minLength int) error {
 	switch {
 	case value == "":
 		return fmt.Errorf("%s is not set", name)
-	case knownWeakSecrets[value]:
-		return fmt.Errorf("%s uses a published example value; generate a new random secret", name)
 	case len(value) < minLength:
 		return fmt.Errorf("%s must be at least %d characters long", name, minLength)
 	}

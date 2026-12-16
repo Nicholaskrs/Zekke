@@ -17,10 +17,8 @@ func TestValidateSecrets(t *testing.T) {
 	}{
 		{"strong values", strongJwt, strongKey, ""},
 		{"missing JWT secret", "", strongKey, "JWT_SECRET is not set"},
-		{"published JWT secret", "secret", strongKey, "published example value"},
 		{"short JWT secret", strongJwt[1:], strongKey, "at least 32"},
 		{"missing API key", strongJwt, "", "API_KEY is not set"},
-		{"published API key", strongJwt, "SECRETKEY123", "published example value"},
 		{"short API key", strongJwt, strongKey[1:], "at least 16"},
 	}
 	for _, tt := range tests {

@@ -101,7 +101,7 @@ openssl rand -base64 48   # JWT_SECRET (at least 32 characters)
 openssl rand -hex 24      # API_KEY (at least 16 characters)
 ```
 
-The server refuses to start when `JWT_SECRET` or `API_KEY` is empty, too short, or one of the published example values. Make sure the configured database already exists. The committed example uses MySQL settings; PostgreSQL uses its own host port and driver setting.
+The server refuses to start when `JWT_SECRET` or `API_KEY` is empty or shorter than the minimum. Any value of that length is accepted, so use a random one outside local development. Make sure the configured database already exists. The committed example uses MySQL settings; PostgreSQL uses its own host port and driver setting.
 
 Start the application:
 
@@ -155,8 +155,8 @@ OTEL_METRICS_ENABLED=false
 | `DB_SSLMODE` | PostgreSQL `sslmode`. Defaults to `require`; set `disable` for a local database without TLS. |
 | `DB_TIMEZONE` | Database session timezone. The application stores timestamps in UTC. |
 | `DB_MAX_OPEN_CONNS`, `DB_MAX_IDLE_CONNS` | SQL connection-pool limits. |
-| `JWT_SECRET`, `JWT_ISSUER` | HS256 signing secret (at least 32 characters, not an example value) and the issuer that tokens must carry. |
-| `API_KEY` | Expected value of the `X-API-Key` header on internal routes and the metrics endpoint (at least 16 characters, not an example value). |
+| `JWT_SECRET`, `JWT_ISSUER` | HS256 signing secret (at least 32 characters) and the issuer that tokens must carry. |
+| `API_KEY` | Expected value of the `X-API-Key` header on internal routes and the metrics endpoint (at least 16 characters). |
 | `SEED_ADMIN_PASSWORD` | Initial `superuser` password when seeding; unset or empty uses the insecure `toor` development default. Does not update an existing account. |
 | `SERVER_PORT` | Gin server listen address, for example `:9000`. |
 | `LOG_LEVEL` | Application log level (`debug`, `info`, `warn`, `error`); defaults to `info`. |
