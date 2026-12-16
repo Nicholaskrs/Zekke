@@ -557,10 +557,7 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			initialUserCount := f.UserQuery.CountUsers()
 			initialGroupCount := f.UserQuery.CountUserPrivilegeGroups()
 
-			startTs, err := helpers.TimeNow()
-			if err != nil {
-				t.Fatal(err)
-			}
+			startTs := helpers.TimeNow()
 
 			got := f.AdminService.RegisterNewAdmin(context.Background(),
 				&userSvc.RegisterNewAdminIn{
@@ -732,10 +729,7 @@ func TestUserAdminService_LoginUserAdmin(t *testing.T) {
 			}
 
 			initialTokens := f.UserQuery.CountRefreshTokens()
-			startTs, err := helpers.TimeNow()
-			if err != nil {
-				t.Fatal(err)
-			}
+			startTs := helpers.TimeNow()
 
 			got := f.AdminService.LoginUserAdmin(context.Background(), &userSvc.LoginUserAdminIn{
 				Trace:    fixture.TestTrace(),
@@ -1080,10 +1074,7 @@ func TestUserAdminService_Refresh(t *testing.T) {
 
 	f := fixture.NewUserFixture(t)
 
-	now, err := helpers.TimeNow()
-	if err != nil {
-		t.Fatal(err)
-	}
+	now := helpers.TimeNow()
 
 	// +---------------+------------------+--------+-----------+
 	// | Username      | Email            | Role   | DeletedAt |
@@ -1177,10 +1168,7 @@ func TestUserAdminService_Refresh(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			initialCount := f.UserQuery.CountRefreshTokens()
 			before := f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
-			startTs, err := helpers.TimeNow()
-			if err != nil {
-				t.Fatal(err)
-			}
+			startTs := helpers.TimeNow()
 
 			got := f.AdminService.Refresh(context.Background(), &userSvc.AdminRefreshIn{
 				Trace:        fixture.TestTrace(),
@@ -1371,10 +1359,7 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 				passwordBefore = f.UserQuery.FindByID(uint(tt.input.UserId)).Password
 				tokensBefore = f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
 			}
-			startTs, err := helpers.TimeNow()
-			if err != nil {
-				t.Fatal(err)
-			}
+			startTs := helpers.TimeNow()
 
 			got := f.AdminService.ChangeAdminPassword(context.Background(), &userSvc.AdminChangePasswordIn{
 				Trace:       fixture.TestTrace(),
@@ -1438,10 +1423,7 @@ func TestUserAdminService_GetActiveAdminSession(t *testing.T) {
 	}
 
 	f := fixture.NewUserFixture(t)
-	now, err := helpers.TimeNow()
-	if err != nil {
-		t.Fatal(err)
-	}
+	now := helpers.TimeNow()
 
 	// +---------------+--------+-----------+-----------------+
 	// | Username      | Role   | DeletedAt | Privilege group |

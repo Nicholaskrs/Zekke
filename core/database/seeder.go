@@ -71,10 +71,7 @@ func initSeeder(DB *gorm.DB, password string, log logger.Logger) (err error) {
 			return fmt.Errorf("hash password: %w", err)
 		}
 
-		now, err := helpers.TimeNow()
-		if err != nil {
-			return fmt.Errorf("time now: %w", err)
-		}
+		now := helpers.TimeNow()
 		user := model.User{
 			ExternalID: uuid.NewString(),
 			Username:   superUserUsername,

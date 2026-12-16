@@ -9,5 +9,4 @@ const (
 	ContextAdminPrivilegeGroup = "privilegeGroup"
 	AccessTTL                  = 15 * time.Minute
 	RefreshTTL                 = 30 * 24 * time.Hour
-	Timezone                   = "Asia/Jakarta"
 )

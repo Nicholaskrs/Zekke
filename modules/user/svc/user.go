@@ -76,11 +76,7 @@ func (i *UserServiceImpl) LoginUser(ctx context.Context, paramIn *LoginUserIn) *
 		return resp
 	}
 
-	now, err := helpers.TimeNow()
-	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Register(): fail get current time")
-		return resp
-	}
+	now := helpers.TimeNow()
 	expire := now.Add(constants.RefreshTTL)
 
 	err = userRepo.InsertRefreshToken(&model.RefreshToken{
@@ -116,10 +112,7 @@ func (i *UserServiceImpl) LoginUser(ctx context.Context, paramIn *LoginUserIn) *
 
 // generateToken used to generate token that used in Login. It sets claims filled with user's id, email, name, and role.
 func (i *UserServiceImpl) generateToken(id uint, email string, name string, role string) (string, error) {
-	now, err := helpers.TimeNow()
-	if err != nil {
-		return "", helpers.Wrap(err)
-	}
+	now := helpers.TimeNow()
 	claims := &auth.UserClaims{
 		ID:               id,
 		Email:            email,
@@ -198,11 +191,7 @@ func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn)
 	}
 
 	// Set user entity.
-	now, err := helpers.TimeNow()
-	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Register(): fail get current time")
-		return resp
-	}
+	now := helpers.TimeNow()
 
 	var usr model.User
 	usr.ExternalID = uuid.New().String()
@@ -277,11 +266,7 @@ func (i *UserServiceImpl) InsertFcmToken(ctx context.Context, paramIn *InsertFcm
 	}
 
 	// Set user entity.
-	now, err := helpers.TimeNow()
-	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "InsertFcmToken(): fail get current time")
-		return resp
-	}
+	now := helpers.TimeNow()
 
 	err = userRepo.CreateFcmToken(&model.FcmToken{
 		UserID:   paramIn.UserID,
@@ -389,12 +374,7 @@ func (i *UserServiceImpl) Refresh(ctx context.Context, paramIn *RefreshIn) *Refr
 		return resp
 
 	}
-	now, err := helpers.TimeNow()
-	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to read refresh token")
-		return resp
-
-	}
+	now := helpers.TimeNow()
 
 	if refreshToken.ExpireAt.Before(now) || refreshToken.RevokedAt != nil {
 		resp.ErrorMessage = "Token is expired"

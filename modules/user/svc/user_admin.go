@@ -94,11 +94,7 @@ func (i *UserAdminServiceImpl) LoginUserAdmin(ctx context.Context, paramIn *Logi
 		return resp
 	}
 
-	now, err := helpers.TimeNow()
-	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "LoginUser(): fail get current time")
-		return resp
-	}
+	now := helpers.TimeNow()
 	expire := now.Add(constants.RefreshTTL)
 
 	err = repo.InsertRefreshToken(&model.RefreshToken{
@@ -277,11 +273,7 @@ func (i *UserAdminServiceImpl) Refresh(ctx context.Context, paramIn *AdminRefres
 		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to lock refresh token")
 		return resp
 	}
-	now, err := helpers.TimeNow()
-	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Refresh(): failed to read refresh token")
-		return resp
-	}
+	now := helpers.TimeNow()
 
 	if refreshToken.ExpireAt.Before(now) || refreshToken.RevokedAt != nil {
 		resp.ErrorMessage = "Token is expired"
@@ -469,11 +461,7 @@ func (i *UserAdminServiceImpl) ChangeAdminPassword(ctx context.Context, paramIn 
 		return resp
 	}
 
-	now, err := helpers.TimeNow()
-	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "ChangeAdminPassword(): fail get current time")
-		return resp
-	}
+	now := helpers.TimeNow()
 	expire := now.Add(constants.RefreshTTL)
 
 	err = repo.InsertRefreshToken(&model.RefreshToken{
@@ -623,11 +611,7 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 		return resp
 	}
 
-	now, err := helpers.TimeNow()
-	if err != nil {
-		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "RegisterNewAdmin(): fail get current time")
-		return resp
-	}
+	now := helpers.TimeNow()
 
 	isExists, err := repo.CheckUsernameExists(paramIn.Username)
 	if err != nil {

@@ -123,10 +123,7 @@ func TestUserService_LoginUser(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			initialTokens := f.UserQuery.CountRefreshTokens()
-			startTs, err := helpers.TimeNow()
-			if err != nil {
-				t.Fatal(err)
-			}
+			startTs := helpers.TimeNow()
 
 			got := f.Service.LoginUser(context.Background(), &userSvc.LoginUserIn{
 				Trace:    fixture.TestTrace(),
@@ -241,10 +238,7 @@ func TestUserService_Register(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			initialCount := f.UserQuery.CountUsers()
-			startTs, err := helpers.TimeNow()
-			if err != nil {
-				t.Fatal(err)
-			}
+			startTs := helpers.TimeNow()
 
 			got := f.Service.Register(context.Background(), &userSvc.UserRegisterIn{
 				Trace:    fixture.TestTrace(),
@@ -426,10 +420,7 @@ func TestUserService_InsertFcmToken(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			initialCount := f.UserQuery.CountFcmTokens()
 			userID := tt.userID(users)
-			startTs, err := helpers.TimeNow()
-			if err != nil {
-				t.Fatal(err)
-			}
+			startTs := helpers.TimeNow()
 
 			got := f.Service.InsertFcmToken(context.Background(), &userSvc.InsertFcmTokenIn{
 				Trace:  fixture.TestTrace(),
@@ -642,10 +633,7 @@ func TestUserService_Refresh(t *testing.T) {
 
 	f := fixture.NewUserFixture(t)
 
-	now, err := helpers.TimeNow()
-	if err != nil {
-		t.Fatal(err)
-	}
+	now := helpers.TimeNow()
 
 	// {{User table}}
 	// +----------------+-------------------+-----------+
@@ -739,10 +727,7 @@ func TestUserService_Refresh(t *testing.T) {
 
 			initialCount := f.UserQuery.CountRefreshTokens()
 			before := f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
-			startTs, err := helpers.TimeNow()
-			if err != nil {
-				t.Fatal(err)
-			}
+			startTs := helpers.TimeNow()
 
 			got := f.Service.Refresh(context.Background(), &userSvc.RefreshIn{
 				Trace:        fixture.TestTrace(),
