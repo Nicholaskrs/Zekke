@@ -73,6 +73,7 @@ func (service *NotificationServiceImpl) SendPushNotification(ctx context.Context
 	if len(shouldRemovedTokens) != 0 {
 		removeFcmTokenOut := service.userService.DeleteFcmTokenBulk(ctx, &userSvc.DeleteFcmTokenBulkIn{
 			Trace:  in.Trace,
+			UserID: in.UserID,
 			Tokens: shouldRemovedTokens,
 		})
 		if removeFcmTokenOut.Success == false {

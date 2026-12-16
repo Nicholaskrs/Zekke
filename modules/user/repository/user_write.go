@@ -92,8 +92,12 @@ func (w *UserRepositoryWrite) CreateFcmToken(param *model.FcmToken) error {
 	return nil
 }
 
-func (w *UserRepositoryWrite) DeleteFcmTokenBulk(tokens []string) error {
-	if err := w.transaction.Where("fcm_token IN (?)", tokens).Delete(&model.FcmToken{}).Error; err != nil {
+// DeleteFcmTokenBulk deletes the given tokens that belong to userID.
+func (w *UserRepositoryWrite) DeleteFcmTokenBulk(userID uint, tokens []string) error {
+	if len(tokens) == 0 {
+		return nil
+	}
+	if err := w.transaction.Where("user_id = ?", userID).Where("fcm_token IN (?)", tokens).Delete(&model.FcmToken{}).Error; err != nil {
 		return helpers.Wrap(err)
 	}
 	return nil

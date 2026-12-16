@@ -24,6 +24,7 @@ func (r *PermissionRepositoryRead) GetPrivilegeGroupPrivileges() (
 	if err != nil {
 		return nil, helpers.Wrap(err)
 	}
+	defer rows.Close()
 
 	privilegesByRole := make(map[string]map[string]bool)
 
@@ -37,6 +38,9 @@ func (r *PermissionRepositoryRead) GetPrivilegeGroupPrivileges() (
 		}
 
 		privilegesByRole[privilegeGroupCode][privilegeCode] = true
+	}
+	if err = rows.Err(); err != nil {
+		return nil, helpers.Wrap(err)
 	}
 
 	return privilegesByRole, nil

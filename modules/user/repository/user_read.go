@@ -15,7 +15,7 @@ type UserRepositoryRead struct {
 // FindUserByUsername retrieves a user by their username.
 func (r *UserRepositoryRead) FindUserByUsername(username string) (*model.User, error) {
 	var user model.User
-	if err := r.transaction.Where("username = ?", username).Where("role != ?", constants.RoleAdmin).Where("deleted_at IS NULL").First(&user).Error; err != nil {
+	if err := r.transaction.Where("LOWER(username) = LOWER(?)", username).Where("role != ?", constants.RoleAdmin).Where("deleted_at IS NULL").First(&user).Error; err != nil {
 		return nil, helpers.Wrap(err)
 	}
 	return &user, nil
@@ -24,7 +24,7 @@ func (r *UserRepositoryRead) FindUserByUsername(username string) (*model.User, e
 // FindUserAdminByUsername retrieves a admin by their username.
 func (r *UserRepositoryRead) FindUserAdminByUsername(username string) (*model.User, error) {
 	var user model.User
-	if err := r.transaction.Where("username = ?", username).Where("role = ?", constants.RoleAdmin).Where("deleted_at IS NULL").First(&user).Error; err != nil {
+	if err := r.transaction.Where("LOWER(username) = LOWER(?)", username).Where("role = ?", constants.RoleAdmin).Where("deleted_at IS NULL").First(&user).Error; err != nil {
 		return nil, helpers.Wrap(err)
 	}
 	return &user, nil
@@ -35,7 +35,7 @@ func (r *UserRepositoryRead) CheckUsernameExists(username string) (bool, error) 
 	var count int64
 	if err := r.transaction.
 		Model(&model.User{}).
-		Where("username = LOWER(?)", username).
+		Where("LOWER(username) = LOWER(?)", username).
 		Where("deleted_at IS NULL").
 		Count(&count).Error; err != nil {
 		return false, helpers.Wrap(err)
@@ -43,12 +43,12 @@ func (r *UserRepositoryRead) CheckUsernameExists(username string) (bool, error) 
 	return count > 0, nil
 }
 
-// CheckEmailExists check if username is available.
+// CheckEmailExists check if email is available.
 func (r *UserRepositoryRead) CheckEmailExists(email string) (bool, error) {
 	var count int64
 	if err := r.transaction.
 		Model(&model.User{}).
-		Where("email = LOWER(?)", email).
+		Where("LOWER(email) = LOWER(?)", email).
 		Where("deleted_at IS NULL").
 		Count(&count).Error; err != nil {
 		return false, helpers.Wrap(err)
@@ -68,7 +68,7 @@ func (r *UserRepositoryRead) FindUserByID(id uint) (*model.User, error) {
 // CheckUserExistsByUsername returns bool as flag if user is exists based on username.
 func (r *UserRepositoryRead) CheckUserExistsByUsername(username string) (bool, error) {
 	var count int64
-	if err := r.transaction.Model(&model.User{}).Where("username = ?", username).Where("deleted_at IS NULL").Count(&count).Error; err != nil {
+	if err := r.transaction.Model(&model.User{}).Where("LOWER(username) = LOWER(?)", username).Where("deleted_at IS NULL").Count(&count).Error; err != nil {
 		return false, helpers.Wrap(err)
 	}
 	return count > 0, nil

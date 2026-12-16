@@ -42,6 +42,15 @@ func ReturnResponse(c *gin.Context, module string, messageType constants.MethodT
 	} else {
 		messagePrefix = module
 	}
+	// A failure without a usable status code must not be sent as 200: gin ignores
+	// WriteHeader(0) and would keep the default 200.
+	if message != "" && statusCode < http.StatusBadRequest {
+		statusCode = http.StatusInternalServerError
+	}
+	if statusCode == 0 {
+		statusCode = http.StatusInternalServerError
+	}
+
 	if statusCode == http.StatusOK {
 		data := Response{
 			TraceID: traceID,

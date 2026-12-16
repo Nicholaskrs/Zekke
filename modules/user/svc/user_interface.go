@@ -90,7 +90,9 @@ type InsertFcmTokenOut struct {
 }
 
 type DeleteFcmTokenBulkIn struct {
-	Trace  *logtrace.LogTrace
+	Trace *logtrace.LogTrace
+	// UserID owns the tokens; tokens of other users are never deleted.
+	UserID uint
 	Tokens []string
 }
 

@@ -496,36 +496,43 @@ func (i *UserAdminServiceImpl) RegisterNewAdmin(ctx context.Context, paramIn *Re
 	paramIn.AdminPrivilegeGroup = strings.TrimSpace(paramIn.AdminPrivilegeGroup)
 
 	if paramIn.UserAdminId == 0 {
+		resp.ErrorMessage = "UserAdminId empty"
 		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
 
 	if paramIn.AdminPrivilegeGroup == "" {
+		resp.ErrorMessage = "AdminPrivilegeGroup empty"
 		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
 
 	if paramIn.Username == "" {
+		resp.ErrorMessage = "Username empty"
 		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
 
 	if paramIn.Password == "" {
+		resp.ErrorMessage = "Password empty"
 		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
 
 	if paramIn.Email == "" {
+		resp.ErrorMessage = "Email empty"
 		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
 
 	if paramIn.FullName == "" {
+		resp.ErrorMessage = "FullName empty"
 		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
 
 	if paramIn.PrivilegeGroup == "" {
+		resp.ErrorMessage = "PrivilegeGroup empty"
 		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}

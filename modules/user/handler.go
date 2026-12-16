@@ -189,10 +189,14 @@ func (handler *UserHandler) DeleteFcmToken(c *gin.Context) {
 		return
 	}
 
+	// Get current user login id: users may only delete their own tokens.
+	userID := c.GetInt(constants.ContextUserID)
+
 	// Call service
 	authOut := handler.UserService.DeleteFcmTokenBulk(c,
 		&userSvc.DeleteFcmTokenBulkIn{
 			Trace:  trace,
+			UserID: uint(userID),
 			Tokens: []string{request.Token},
 		})
 	if !authOut.BaseOut.Success {

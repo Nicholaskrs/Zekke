@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"template-go/base/auth"
 	"template-go/base/constants"
 	"template-go/base/helpers"
@@ -64,7 +65,7 @@ func (i *UserServiceImpl) LoginUser(ctx context.Context, paramIn *LoginUserIn) *
 
 	refreshToken, err := helpers.RandomToken()
 	if err != nil {
-		i.Logger.ErrorErr(paramIn.Trace, err).Msg("LoginUser(): failed to create random token")
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "LoginUser(): failed to create random token")
 		return resp
 	}
 
@@ -129,6 +130,11 @@ func (i *UserServiceImpl) generateToken(id uint, email string, name string, role
 
 func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn) *UserRegisterOut {
 	resp := &UserRegisterOut{}
+
+	// Usernames and emails are compared case-insensitively, so store them normalised.
+	paramIn.Username = strings.ToLower(strings.TrimSpace(paramIn.Username))
+	paramIn.Email = strings.ToLower(strings.TrimSpace(paramIn.Email))
+
 	userRepo := i.UserStorage.NewUserRepositoryWrite(ctx)
 	defer userRepo.Rollback(ctx)
 
@@ -155,6 +161,18 @@ func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn)
 
 	if isUserExists {
 		resp.ErrorMessage = "username already exists"
+		resp.ErrorCode = http.StatusUnprocessableEntity
+		return resp
+	}
+
+	isEmailExists, err := userRepo.CheckEmailExists(paramIn.Email)
+	if err != nil {
+		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Register(): failed to check user by email")
+		return resp
+	}
+
+	if isEmailExists {
+		resp.ErrorMessage = "email already exists"
 		resp.ErrorCode = http.StatusUnprocessableEntity
 		return resp
 	}
@@ -277,10 +295,16 @@ func (i *UserServiceImpl) InsertFcmToken(ctx context.Context, paramIn *InsertFcm
 
 func (i *UserServiceImpl) DeleteFcmTokenBulk(ctx context.Context, paramIn *DeleteFcmTokenBulkIn) *DeleteFcmTokenBulkOut {
 	resp := &DeleteFcmTokenBulkOut{}
+	if paramIn.UserID == 0 {
+		resp.ErrorMessage = "UserID empty"
+		resp.ErrorCode = http.StatusBadRequest
+		return resp
+	}
+
 	userRepo := i.UserStorage.NewUserRepositoryWrite(ctx)
 	defer userRepo.Rollback(ctx)
 
-	err := userRepo.DeleteFcmTokenBulk(paramIn.Tokens)
+	err := userRepo.DeleteFcmTokenBulk(paramIn.UserID, paramIn.Tokens)
 	if err != nil {
 		helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "DeleteFcmTokenBulk(): failed to create fcmToken")
 		return resp

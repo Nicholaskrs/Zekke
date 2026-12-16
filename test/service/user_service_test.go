@@ -104,9 +104,9 @@ func TestUserService_LoginUser(t *testing.T) {
 			expected: expected{errorCode: http.StatusUnauthorized},
 		},
 		{
-			name:     "username is case sensitive",
+			name:     "username is case-insensitive",
 			input:    input{Username: "ALICE", Password: "secret123"},
-			expected: expected{errorCode: http.StatusUnauthorized},
+			expected: expected{success: true},
 		},
 		{
 			name:     "rejects soft deleted user",
@@ -227,9 +227,9 @@ func TestUserService_Register(t *testing.T) {
 			expected: expected{errorCode: http.StatusUnprocessableEntity},
 		},
 		{
-			name:     "duplicate email fails on the unique constraint without partial changes",
-			input:    input{Username: "new-user3", Email: "taken@test.com", Password: "helloWorld", FullName: "John Smith", UserRole: "User"},
-			expected: expected{errorCode: http.StatusInternalServerError},
+			name:     "rejects duplicate email without partial changes",
+			input:    input{Username: "new-user3", Email: "TAKEN@test.com", Password: "helloWorld", FullName: "John Smith", UserRole: "User"},
+			expected: expected{errorCode: http.StatusUnprocessableEntity},
 		},
 		{
 			name:     "username of a soft deleted user fails on the unique constraint",
@@ -496,9 +496,9 @@ func TestUserService_DeleteFcmTokenBulk(t *testing.T) {
 			expected:     expected{success: true, remainingForA: []string{"a2", "a3"}, remainingForB: []string{"b1"}},
 		},
 		{
-			name:     "deletes tokens across users",
+			name:     "does not delete another user's tokens",
 			tokens:   []string{"a3", "b1"},
-			expected: expected{success: true, remainingForA: []string{"a1", "a2"}, remainingForB: []string{}},
+			expected: expected{success: true, remainingForA: []string{"a1", "a2"}, remainingForB: []string{"b1"}},
 		},
 	}
 
@@ -522,12 +522,13 @@ func TestUserService_DeleteFcmTokenBulk(t *testing.T) {
 			})
 			if len(tt.deleteBefore) > 0 {
 				first := f.Service.DeleteFcmTokenBulk(context.Background(), &userSvc.DeleteFcmTokenBulkIn{
-					Trace: fixture.TestTrace(), Tokens: tt.deleteBefore,
+					Trace: fixture.TestTrace(), UserID: users[0].ID, Tokens: tt.deleteBefore,
 				})
 				assertTrue(t, "initial deletion succeeds", first.Success)
 			}
 			got := f.Service.DeleteFcmTokenBulk(context.Background(), &userSvc.DeleteFcmTokenBulkIn{
 				Trace:  fixture.TestTrace(),
+				UserID: users[0].ID,
 				Tokens: tt.tokens,
 			})
 			assertEqual(t, "DeleteFcmTokenBulk() success", tt.expected.success, got.Success)
