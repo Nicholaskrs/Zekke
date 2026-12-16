@@ -13,7 +13,7 @@ import (
 func NewFirebaseClient(serviceAccountKeyPath string) *Client {
 	zerologLogger := logger2.NewZerologLogger("FirebaseClient")
 	trc := &logtrace.LogTrace{TraceId: "FirebaseClient"}
-	opt := option.WithCredentialsFile(serviceAccountKeyPath)
+	opt := option.WithAuthCredentialsFile(option.ServiceAccount, serviceAccountKeyPath)
 	app, err := firebase.NewApp(context.Background(), nil, opt)
 	if err != nil {
 		zerologLogger.FatalErr(trc, err).Msg("error initializing firebase app")
