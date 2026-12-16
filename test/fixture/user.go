@@ -1,7 +1,6 @@
 package fixture
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -10,7 +9,6 @@ import (
 
 	"template-go/base/helpers"
 	"template-go/data/model"
-	permissionSvc "template-go/modules/permission/svc"
 	userRepo "template-go/modules/user/repository"
 	userSvc "template-go/modules/user/svc"
 	"template-go/test/mocks"
@@ -32,23 +30,7 @@ func NewUserFixture(t *testing.T) *UserFixture {
 	t.Helper()
 	db, cfg := NewTestDatabase(t)
 	storage := userRepo.NewUserStorage(db)
-	permissionService := &mocks.PermissionAdminServiceMock{
-		// The admin's group is read through the permission service. By default answer
-		// from the seeded user_privilege_groups table, as the real service does; tests
-		// can replace this to simulate failures.
-		GetAdminGroupPrivilegeFunc: func(ctx context.Context, in *permissionSvc.GetAdminGroupPrivilegeIn) *permissionSvc.GetAdminGroupPrivilegeOut {
-			var group string
-			if err := db.Model(&model.UserPrivilegeGroup{}).
-				Where("user_id = ?", in.UserAdminId).
-				Select("privilege_group_code").
-				Scan(&group).Error; err != nil {
-				t.Fatal(err)
-			}
-			out := &permissionSvc.GetAdminGroupPrivilegeOut{AdminPrivilegeGroup: group}
-			out.Success = true
-			return out
-		},
-	}
+	permissionService := &mocks.PermissionAdminServiceMock{}
 	return &UserFixture{
 		db:                db,
 		Service:           userSvc.NewUserService(*storage, testConfig(cfg)),

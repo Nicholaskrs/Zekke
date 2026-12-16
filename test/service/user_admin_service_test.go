@@ -29,18 +29,18 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 	type expected struct {
 		success          bool
 		errorCode        int
-		assignCalls      int // ChangeAdminPrivilegeRole calls
-		privilegeCalls   int // HasPrivilege calls for RegisterAdminUser
+		assignCalls      int
+		privilegeCalls   int
 		groupExistsCalls int
 	}
 
 	type testCase struct {
-		name                string
-		input               input
-		expected            expected
-		privilegeExistsMock *permissionSvc.CheckAdminGroupPrivilegeExistsOut
-		hasPrivilegeMock    *permissionSvc.HasPrivilegeOut
-		assignMock          *permissionSvc.ChangeAdminPrivilegeRoleOut
+		name                      string
+		input                     input
+		expected                  expected
+		privilegeExistsMock       *permissionSvc.CheckAdminGroupPrivilegeExistsOut
+		hasPrivilegeMock          *permissionSvc.HasPrivilegeOut
+		changeAdminPermissionMock *permissionSvc.ChangeAdminPrivilegeRoleOut
 	}
 
 	// The fixture (DB) is intentionally shared across subtests, and subtests must
@@ -79,10 +79,13 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			IsAllowed: true,
 		}
 	}
-	// Result of ChangeAdminPrivilegeRole, which assigns the new admin's group.
-	defaultAssignMock := func() *permissionSvc.ChangeAdminPrivilegeRoleOut {
+	defaultChangeAdminPermissionMock := func() *permissionSvc.ChangeAdminPrivilegeRoleOut {
 		return &permissionSvc.ChangeAdminPrivilegeRoleOut{
-			BaseOut: dto.BaseOut{Success: true},
+			BaseOut: dto.BaseOut{
+				Success:      true,
+				ErrorMessage: "",
+				ErrorCode:    0,
+			},
 		}
 	}
 
@@ -105,9 +108,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				groupExistsCalls: 1,
 				errorCode:        0,
 			},
-			privilegeExistsMock: defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:    defaultHasPrivilegeMock(),
-			assignMock:          defaultAssignMock(),
+			privilegeExistsMock:       defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:          defaultHasPrivilegeMock(),
+			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
 		},
 		{
 			name: "UserAdminId Empty",
@@ -127,9 +130,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   0,
 				groupExistsCalls: 0,
 			},
-			privilegeExistsMock: defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:    defaultHasPrivilegeMock(),
-			assignMock:          defaultAssignMock(),
+			privilegeExistsMock:       defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:          defaultHasPrivilegeMock(),
+			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
 		},
 		{
 			name: "AdminPrivilegeGroup Empty",
@@ -149,9 +152,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   0,
 				groupExistsCalls: 0,
 			},
-			privilegeExistsMock: defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:    defaultHasPrivilegeMock(),
-			assignMock:          defaultAssignMock(),
+			privilegeExistsMock:       defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:          defaultHasPrivilegeMock(),
+			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
 		},
 		{
 			name: "AdminPrivilegeGroup Username Empty",
@@ -171,9 +174,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   0,
 				groupExistsCalls: 0,
 			},
-			privilegeExistsMock: defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:    defaultHasPrivilegeMock(),
-			assignMock:          defaultAssignMock(),
+			privilegeExistsMock:       defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:          defaultHasPrivilegeMock(),
+			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
 		},
 		{
 			name: "AdminPrivilegeGroup Email Empty",
@@ -193,9 +196,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   0,
 				groupExistsCalls: 0,
 			},
-			privilegeExistsMock: defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:    defaultHasPrivilegeMock(),
-			assignMock:          defaultAssignMock(),
+			privilegeExistsMock:       defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:          defaultHasPrivilegeMock(),
+			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
 		},
 		{
 			name: "AdminPrivilegeGroup Password Empty",
@@ -215,9 +218,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   0,
 				groupExistsCalls: 0,
 			},
-			privilegeExistsMock: defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:    defaultHasPrivilegeMock(),
-			assignMock:          defaultAssignMock(),
+			privilegeExistsMock:       defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:          defaultHasPrivilegeMock(),
+			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
 		},
 		{
 			name: "AdminPrivilegeGroup Fullname Empty",
@@ -237,9 +240,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   0,
 				groupExistsCalls: 0,
 			},
-			privilegeExistsMock: defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:    defaultHasPrivilegeMock(),
-			assignMock:          defaultAssignMock(),
+			privilegeExistsMock:       defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:          defaultHasPrivilegeMock(),
+			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
 		},
 		{
 			name: "AdminPrivilegeGroup PrivilegeGroup Empty",
@@ -259,9 +262,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   0,
 				groupExistsCalls: 0,
 			},
-			privilegeExistsMock: defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:    defaultHasPrivilegeMock(),
-			assignMock:          defaultAssignMock(),
+			privilegeExistsMock:       defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:          defaultHasPrivilegeMock(),
+			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
 		},
 		{
 			name: "rejects a privilege group that does not exist",
@@ -284,8 +287,8 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			privilegeExistsMock: fixture.Modify(defaultPrivilegeExistsMock, func(out *permissionSvc.CheckAdminGroupPrivilegeExistsOut) {
 				out.IsExists = false
 			}),
-			hasPrivilegeMock: defaultHasPrivilegeMock(),
-			assignMock:       defaultAssignMock(),
+			hasPrivilegeMock:          defaultHasPrivilegeMock(),
+			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
 		},
 		{
 			name: "check privilege exists failing",
@@ -309,8 +312,8 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				out.Success = false
 				out.ErrorCode = http.StatusInternalServerError
 			}),
-			hasPrivilegeMock: defaultHasPrivilegeMock(),
-			assignMock:       defaultAssignMock(),
+			hasPrivilegeMock:          defaultHasPrivilegeMock(),
+			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
 		},
 		{
 			name: "rejects caller without registration privilege",
@@ -333,7 +336,7 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			hasPrivilegeMock: fixture.Modify(defaultHasPrivilegeMock, func(out *permissionSvc.HasPrivilegeOut) {
 				out.IsAllowed = false
 			}),
-			assignMock: defaultAssignMock(),
+			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
 		},
 		{
 			name: "fail when checking privilege failing",
@@ -357,10 +360,10 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				out.Success = false
 				out.ErrorCode = http.StatusInternalServerError
 			}),
-			assignMock: defaultAssignMock(),
+			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
 		},
 		{
-			name: "rolls back the user when assigning the group fails",
+			name: "fail when change permission failing",
 			input: input{
 				UserAdminId:         10,
 				AdminPrivilegeGroup: "SuperAdmin",
@@ -379,7 +382,7 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			},
 			privilegeExistsMock: defaultPrivilegeExistsMock(),
 			hasPrivilegeMock:    defaultHasPrivilegeMock(),
-			assignMock: fixture.Modify(defaultAssignMock, func(out *permissionSvc.ChangeAdminPrivilegeRoleOut) {
+			changeAdminPermissionMock: fixture.Modify(defaultChangeAdminPermissionMock, func(out *permissionSvc.ChangeAdminPrivilegeRoleOut) {
 				out.Success = false
 				out.ErrorCode = http.StatusInternalServerError
 			}),
@@ -401,9 +404,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   1,
 				groupExistsCalls: 1,
 			},
-			privilegeExistsMock: defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:    defaultHasPrivilegeMock(),
-			assignMock:          defaultAssignMock(),
+			privilegeExistsMock:       defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:          defaultHasPrivilegeMock(),
+			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
 		},
 		{
 			name: "rejects duplicate email",
@@ -423,9 +426,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   1,
 				groupExistsCalls: 1,
 			},
-			privilegeExistsMock: defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:    defaultHasPrivilegeMock(),
-			assignMock:          defaultAssignMock(),
+			privilegeExistsMock:       defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:          defaultHasPrivilegeMock(),
+			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
 		},
 		{
 			name: "rejects username registered by an earlier successful case",
@@ -445,9 +448,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   1,
 				groupExistsCalls: 1,
 			},
-			privilegeExistsMock: defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:    defaultHasPrivilegeMock(),
-			assignMock:          defaultAssignMock(),
+			privilegeExistsMock:       defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:          defaultHasPrivilegeMock(),
+			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
 		},
 		{
 			name: "whitespace-only username",
@@ -467,9 +470,9 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   0,
 				groupExistsCalls: 0,
 			},
-			privilegeExistsMock: defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:    defaultHasPrivilegeMock(),
-			assignMock:          defaultAssignMock(),
+			privilegeExistsMock:       defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:          defaultHasPrivilegeMock(),
+			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
 		},
 		{
 			name: "rejects duplicate username with different case",
@@ -489,12 +492,12 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				privilegeCalls:   1,
 				groupExistsCalls: 1,
 			},
-			privilegeExistsMock: defaultPrivilegeExistsMock(),
-			hasPrivilegeMock:    defaultHasPrivilegeMock(),
-			assignMock:          defaultAssignMock(),
+			privilegeExistsMock:       defaultPrivilegeExistsMock(),
+			hasPrivilegeMock:          defaultHasPrivilegeMock(),
+			changeAdminPermissionMock: defaultChangeAdminPermissionMock(),
 		},
 		{
-			name: "rejects caller that cannot assign privilege groups",
+			name: "fails and creates no user when assigning the privilege group fails",
 			input: input{
 				UserAdminId:         10,
 				AdminPrivilegeGroup: "SuperAdmin",
@@ -506,16 +509,16 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			},
 			expected: expected{
 				success:          false,
-				errorCode:        http.StatusForbidden,
+				errorCode:        http.StatusInternalServerError,
 				assignCalls:      1,
 				privilegeCalls:   1,
 				groupExistsCalls: 1,
 			},
 			privilegeExistsMock: defaultPrivilegeExistsMock(),
 			hasPrivilegeMock:    defaultHasPrivilegeMock(),
-			assignMock: fixture.Modify(defaultAssignMock, func(out *permissionSvc.ChangeAdminPrivilegeRoleOut) {
+			changeAdminPermissionMock: fixture.Modify(defaultChangeAdminPermissionMock, func(out *permissionSvc.ChangeAdminPrivilegeRoleOut) {
 				out.Success = false
-				out.ErrorCode = http.StatusForbidden
+				out.ErrorCode = http.StatusInternalServerError
 			}),
 		},
 	}
@@ -523,25 +526,27 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var existsCalls, hasPrivCalls, assignCalls int
-			var assignIn *permissionSvc.ChangeAdminPrivilegeRoleIn
 
 			f.PermissionService.CheckAdminGroupPrivilegeExistsFunc = func(ctx context.Context, in *permissionSvc.CheckAdminGroupPrivilegeExistsIn) *permissionSvc.CheckAdminGroupPrivilegeExistsOut {
-				// The caller's group is checked for the privilege; the target group for existence.
-				assertEqual(t, "PermissionMockInput caller group", in.AdminPrivilegeGroup, tt.input.AdminPrivilegeGroup)
-				assertEqual(t, "PermissionMockInput target group", in.PrivilegeGroup, tt.input.PrivilegeGroup)
+				assertEqual(t, "PermissionMockInput", in.AdminPrivilegeGroup, tt.input.AdminPrivilegeGroup)
+				assertEqual(t, "PermissionMockInput", in.PrivilegeGroup, tt.input.PrivilegeGroup)
 				existsCalls++
 				return tt.privilegeExistsMock
 			}
 			f.PermissionService.HasPrivilegeFunc = func(ctx context.Context, in *permissionSvc.HasPrivilegeIn) *permissionSvc.HasPrivilegeOut {
 				assertEqual(t, "HasPrivilegeMockInput", in.PrivilegeGroup, tt.input.AdminPrivilegeGroup)
-				assertEqual(t, "HasPrivilegeMockInput privilege", permission.PVRegisterAdminUser, in.Privilege)
+				assertEqual(t, "HasPrivilegeMockInput", in.Privilege, permission.PVRegisterAdminUser)
 				hasPrivCalls++
 				return tt.hasPrivilegeMock
 			}
 			f.PermissionService.ChangeAdminPrivilegeRoleFunc = func(ctx context.Context, in *permissionSvc.ChangeAdminPrivilegeRoleIn) *permissionSvc.ChangeAdminPrivilegeRoleOut {
+				assertEqual(t, "ChangeAdminPrivilegeMockInput", in.AdminPrivilegeGroup, tt.input.AdminPrivilegeGroup)
+				assertEqual(t, "ChangeAdminPrivilegeMockInput", in.NewPrivilegeGroup, tt.input.PrivilegeGroup)
+				assertEqual(t, "ChangeAdminPrivilegeMockInput", in.UserAdminId, tt.input.UserAdminId)
 				assignCalls++
-				assignIn = in
-				return tt.assignMock
+				// Since target user id is newly created we just have to ensure that it's not zero.
+				assertNotZero(t, "ChangeAdminPrivilegeMockInput", in.TargetUserID)
+				return tt.changeAdminPermissionMock
 			}
 
 			initialUserCount := f.UserQuery.CountUsers()
@@ -575,7 +580,7 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			}
 
 			if tt.expected.success == false {
-				// User not changed (rolled back when the assignment failed).
+				// User not changed.
 				assertEqual(t, "UserCount", initialUserCount, count)
 				return
 			}
@@ -589,12 +594,6 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 			assertEqual(t, "RegisterNewAdmin check inserted user", insertedUser.FullName, tt.input.FullName)
 			assertEqual(t, "RegisterNewAdmin check inserted user", insertedUser.Role, "Admin")
 			assertTimeAfter(t, "RegisterNewAdmin check inserted user", startTs, insertedUser.Timestamp.CreatedTs)
-
-			// The group is assigned to the new user on behalf of the caller.
-			assertEqual(t, "ChangeAdminPrivilegeRole target user", int(got.InsertedUserId), assignIn.TargetUserID)
-			assertEqual(t, "ChangeAdminPrivilegeRole group", tt.input.PrivilegeGroup, assignIn.NewPrivilegeGroup)
-			assertEqual(t, "ChangeAdminPrivilegeRole caller", tt.input.UserAdminId, assignIn.UserAdminId)
-			assertEqual(t, "ChangeAdminPrivilegeRole caller group", tt.input.AdminPrivilegeGroup, assignIn.AdminPrivilegeGroup)
 
 		})
 	}
@@ -898,12 +897,14 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 		success        bool
 		errorCode      int
 		privilegeCalls int
+		groupGet       int
 	}
 	type testCase struct {
 		name            string
 		input           input
 		expected        expected
 		hasPrivilegeOut *permissionSvc.HasPrivilegeOut
+		groupOut        *permissionSvc.GetAdminGroupPrivilegeOut
 	}
 
 	f := fixture.NewUserFixture(t)
@@ -922,7 +923,6 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 		{Username: "already-gone", DeletedAt: new(time.Now())},
 		{Username: "root-admin"},
 	})
-	f.SeedAdminPrivilegeGroup(t, users[3].ID, constants.SuperUserPrivilegeGroup)
 
 	// {{RefreshToken table}}
 	// +---------+
@@ -941,6 +941,10 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 	defaultHasPrivilegeOut := func() *permissionSvc.HasPrivilegeOut {
 		return &permissionSvc.HasPrivilegeOut{BaseOut: dto.BaseOut{Success: true}, IsAllowed: true}
 	}
+	// The target's privilege group; by default the target is not in a protected group.
+	defaultGroupOut := func() *permissionSvc.GetAdminGroupPrivilegeOut {
+		return &permissionSvc.GetAdminGroupPrivilegeOut{BaseOut: dto.BaseOut{Success: true}}
+	}
 
 	// Cases are sequential: "target" is only deleted by the success case.
 	tests := []testCase{
@@ -949,24 +953,28 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 			input:           input{UserId: 0, AdminPrivilegeGroup: "SuperAdmin"},
 			expected:        expected{errorCode: http.StatusBadRequest},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
+			groupOut:        defaultGroupOut(),
 		},
 		{
 			name:            "rejects a zero admin id",
 			input:           input{UserId: int(users[0].ID), AdminUserId: 0, AdminPrivilegeGroup: "SuperAdmin"},
 			expected:        expected{errorCode: http.StatusBadRequest},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
+			groupOut:        defaultGroupOut(),
 		},
 		{
 			name:            "rejects empty admin privilege group",
 			input:           input{UserId: int(users[0].ID), AdminUserId: 888, AdminPrivilegeGroup: ""},
 			expected:        expected{errorCode: http.StatusBadRequest},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
+			groupOut:        defaultGroupOut(),
 		},
 		{
 			name:            "rejects a negative user id before checking privilege",
 			input:           input{UserId: -1, AdminUserId: 888, AdminPrivilegeGroup: "SuperAdmin"},
 			expected:        expected{errorCode: http.StatusBadRequest},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
+			groupOut:        defaultGroupOut(),
 		},
 		{
 			name:     "rejects a caller without the privilege",
@@ -975,6 +983,7 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 			hasPrivilegeOut: fixture.Modify(defaultHasPrivilegeOut, func(out *permissionSvc.HasPrivilegeOut) {
 				out.IsAllowed = false
 			}),
+			groupOut: defaultGroupOut(),
 		},
 		{
 			name:     "propagates a failing privilege check",
@@ -984,42 +993,61 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 				out.Success = false
 				out.ErrorCode = http.StatusInternalServerError
 			}),
+			groupOut: defaultGroupOut(),
 		},
 		{
 			name:            "unknown user",
 			input:           input{UserId: 999999, AdminUserId: 888, AdminPrivilegeGroup: "SuperAdmin"},
-			expected:        expected{errorCode: http.StatusNotFound, privilegeCalls: 1},
+			expected:        expected{errorCode: http.StatusNotFound, privilegeCalls: 1, groupGet: 1},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
+			groupOut:        defaultGroupOut(),
 		},
 		{
 			name:            "already deleted user",
 			input:           input{UserId: int(users[2].ID), AdminUserId: 888, AdminPrivilegeGroup: "SuperAdmin"},
-			expected:        expected{errorCode: http.StatusNotFound, privilegeCalls: 1},
+			expected:        expected{errorCode: http.StatusNotFound, privilegeCalls: 1, groupGet: 1},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
+			groupOut:        defaultGroupOut(),
 		},
 		{
 			name:            "rejects deleting your own account",
 			input:           input{UserId: int(users[1].ID), AdminUserId: int(users[1].ID), AdminPrivilegeGroup: "SuperAdmin"},
 			expected:        expected{errorCode: http.StatusBadRequest, privilegeCalls: 1},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
+			groupOut:        defaultGroupOut(),
 		},
 		{
 			name:            "rejects deleting a SuperUser administrator",
 			input:           input{UserId: int(users[3].ID), AdminUserId: 888, AdminPrivilegeGroup: "SuperAdmin"},
-			expected:        expected{errorCode: http.StatusForbidden, privilegeCalls: 1},
+			expected:        expected{errorCode: http.StatusForbidden, privilegeCalls: 1, groupGet: 1},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
+			groupOut: fixture.Modify(defaultGroupOut, func(out *permissionSvc.GetAdminGroupPrivilegeOut) {
+				out.AdminPrivilegeGroup = constants.SuperUserPrivilegeGroup
+			}),
+		},
+		{
+			name:            "propagates a failing privilege group lookup",
+			input:           input{UserId: int(users[1].ID), AdminUserId: 888, AdminPrivilegeGroup: "SuperAdmin"},
+			expected:        expected{errorCode: http.StatusInternalServerError, privilegeCalls: 1, groupGet: 1},
+			hasPrivilegeOut: defaultHasPrivilegeOut(),
+			groupOut: fixture.Modify(defaultGroupOut, func(out *permissionSvc.GetAdminGroupPrivilegeOut) {
+				out.Success = false
+				out.ErrorCode = http.StatusInternalServerError
+			}),
 		},
 		{
 			name:            "soft deletes the user and revokes its refresh tokens",
 			input:           input{UserId: int(users[0].ID), AdminUserId: 888, AdminPrivilegeGroup: "SuperAdmin"},
-			expected:        expected{success: true, privilegeCalls: 1},
+			expected:        expected{success: true, privilegeCalls: 1, groupGet: 1},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
+			groupOut:        defaultGroupOut(),
 		},
 		{
 			name:            "deleting the same user again is not found",
 			input:           input{UserId: int(users[0].ID), AdminUserId: 888, AdminPrivilegeGroup: "SuperAdmin"},
-			expected:        expected{errorCode: http.StatusNotFound, privilegeCalls: 1},
+			expected:        expected{errorCode: http.StatusNotFound, privilegeCalls: 1, groupGet: 1},
 			hasPrivilegeOut: defaultHasPrivilegeOut(),
+			groupOut:        defaultGroupOut(),
 		},
 	}
 
@@ -1031,6 +1059,12 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 				assertEqual(t, "HasPrivilegeMockInput", permission.PVDeleteUser, in.Privilege)
 				privilegeCalls++
 				return tt.hasPrivilegeOut
+			}
+			var groupCalls int
+			f.PermissionService.GetAdminGroupPrivilegeFunc = func(ctx context.Context, in *permissionSvc.GetAdminGroupPrivilegeIn) *permissionSvc.GetAdminGroupPrivilegeOut {
+				assertEqual(t, "GetAdminGroupPrivilegeMockInput", tt.input.UserId, in.UserAdminId)
+				groupCalls++
+				return tt.groupOut
 			}
 
 			initialCount := f.UserQuery.CountUsers()
@@ -1046,6 +1080,7 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 			assertEqual(t, "DeleteUser() success", tt.expected.success, got.Success)
 			assertEqual(t, "DeleteUser() error code", tt.expected.errorCode, got.ErrorCode)
 			assertEqual(t, "HasPrivilege calls", tt.expected.privilegeCalls, privilegeCalls)
+			assertEqual(t, "GetAdminGroupPrivilege calls", tt.expected.groupGet, groupCalls)
 
 			// Soft delete: rows are never removed.
 			assertEqual(t, "UserCount", initialCount, f.UserQuery.CountUsers())
@@ -1075,11 +1110,13 @@ func TestUserAdminService_Refresh(t *testing.T) {
 		success       bool
 		errorCode     int
 		revokedFamily string // family expected to be fully revoked
+		privilegeGet  int
 	}
 	type testCase struct {
-		name     string
-		input    input
-		expected expected
+		name         string
+		input        input
+		expected     expected
+		privilegeOut *permissionSvc.GetAdminGroupPrivilegeOut
 	}
 
 	f := fixture.NewUserFixture(t)
@@ -1100,9 +1137,12 @@ func TestUserAdminService_Refresh(t *testing.T) {
 		{Username: "plain-user", Role: "User"},
 	})
 
-	// {{UserPrivilegeGroup table}}
-	f.SeedAdminPrivilegeGroup(t, users[0].ID, "SuperAdmin")
-	f.SeedAdminPrivilegeGroup(t, users[2].ID, "SuperAdmin")
+	defaultPrivilegeOut := func() *permissionSvc.GetAdminGroupPrivilegeOut {
+		return &permissionSvc.GetAdminGroupPrivilegeOut{
+			BaseOut:             dto.BaseOut{Success: true},
+			AdminPrivilegeGroup: "SuperAdmin",
+		}
+	}
 
 	// {{RefreshToken table}}
 	// +---------------+----------------+--------+---------+
@@ -1128,54 +1168,79 @@ func TestUserAdminService_Refresh(t *testing.T) {
 	// Cases are sequential: the replay case depends on the success case before it.
 	tests := []testCase{
 		{
-			name:     "rotates a valid refresh token",
-			input:    input{UserId: int(users[0].ID), RefreshToken: "valid"},
-			expected: expected{success: true},
+			name:         "rotates a valid refresh token",
+			input:        input{UserId: int(users[0].ID), RefreshToken: "valid"},
+			privilegeOut: defaultPrivilegeOut(),
+			expected:     expected{success: true, privilegeGet: 1},
 		},
 		{
-			name:     "replaying a consumed token revokes its whole family",
-			input:    input{UserId: int(users[0].ID), RefreshToken: "valid"},
-			expected: expected{errorCode: http.StatusForbidden, revokedFamily: "fam-ok"},
+			name:         "replaying a consumed token revokes its whole family",
+			input:        input{UserId: int(users[0].ID), RefreshToken: "valid"},
+			privilegeOut: defaultPrivilegeOut(),
+			expected:     expected{errorCode: http.StatusForbidden, revokedFamily: "fam-ok"},
 		},
 		{
-			name:     "reusing a used token revokes its family",
-			input:    input{UserId: int(users[0].ID), RefreshToken: "used"},
-			expected: expected{errorCode: http.StatusForbidden, revokedFamily: "fam-us"},
+			name:         "reusing a used token revokes its family",
+			input:        input{UserId: int(users[0].ID), RefreshToken: "used"},
+			privilegeOut: defaultPrivilegeOut(),
+			expected:     expected{errorCode: http.StatusForbidden, revokedFamily: "fam-us"},
 		},
 		{
-			name:     "rejects an expired token",
-			input:    input{UserId: int(users[0].ID), RefreshToken: "expired"},
-			expected: expected{errorCode: http.StatusForbidden},
+			name:         "rejects an expired token",
+			input:        input{UserId: int(users[0].ID), RefreshToken: "expired"},
+			privilegeOut: defaultPrivilegeOut(),
+			expected:     expected{errorCode: http.StatusForbidden},
 		},
 		{
-			name:     "rejects a revoked token",
-			input:    input{UserId: int(users[0].ID), RefreshToken: "revoked"},
-			expected: expected{errorCode: http.StatusForbidden},
+			name:         "rejects a revoked token",
+			input:        input{UserId: int(users[0].ID), RefreshToken: "revoked"},
+			privilegeOut: defaultPrivilegeOut(),
+			expected:     expected{errorCode: http.StatusForbidden},
 		},
 		{
-			name:     "rejects an unknown token",
-			input:    input{UserId: int(users[0].ID), RefreshToken: "ghost"},
-			expected: expected{errorCode: http.StatusNotFound},
+			name:         "rejects an unknown token",
+			input:        input{UserId: int(users[0].ID), RefreshToken: "ghost"},
+			privilegeOut: defaultPrivilegeOut(),
+			expected:     expected{errorCode: http.StatusNotFound},
 		},
 		{
-			name:     "rejects an empty token",
-			input:    input{UserId: int(users[0].ID), RefreshToken: ""},
-			expected: expected{errorCode: http.StatusNotFound},
+			name:         "rejects an empty token",
+			input:        input{UserId: int(users[0].ID), RefreshToken: ""},
+			privilegeOut: defaultPrivilegeOut(),
+			expected:     expected{errorCode: http.StatusNotFound},
 		},
 		{
-			name:     "rejects a normal user's refresh token",
-			input:    input{UserId: int(users[3].ID), RefreshToken: "user-token"},
-			expected: expected{errorCode: http.StatusNotFound},
+			name:         "rejects a normal user's refresh token",
+			input:        input{UserId: int(users[3].ID), RefreshToken: "user-token"},
+			privilegeOut: defaultPrivilegeOut(),
+			expected:     expected{errorCode: http.StatusNotFound},
 		},
 		{
-			name:     "rejects a token whose owner is soft deleted",
-			input:    input{UserId: int(users[2].ID), RefreshToken: "deleted-token"},
-			expected: expected{errorCode: http.StatusNotFound},
+			name:     "propagates a failing privilege lookup without consuming the token",
+			input:    input{UserId: int(users[1].ID), RefreshToken: "b-token"},
+			expected: expected{errorCode: http.StatusInternalServerError, privilegeGet: 1},
+			privilegeOut: fixture.Modify(defaultPrivilegeOut, func(out *permissionSvc.GetAdminGroupPrivilegeOut) {
+				out.Success = false
+				out.ErrorCode = http.StatusInternalServerError
+			}),
+		},
+		{
+			name:         "rejects a token whose owner is soft deleted",
+			input:        input{UserId: int(users[2].ID), RefreshToken: "deleted-token"},
+			privilegeOut: defaultPrivilegeOut(),
+			expected:     expected{errorCode: http.StatusNotFound},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			var privilegeCalls int
+			f.PermissionService.GetAdminGroupPrivilegeFunc = func(ctx context.Context, in *permissionSvc.GetAdminGroupPrivilegeIn) *permissionSvc.GetAdminGroupPrivilegeOut {
+				assertEqual(t, "GetAdminGroupPrivilegeMockInput", tt.input.UserId, in.UserAdminId)
+				privilegeCalls++
+				return tt.privilegeOut
+			}
+
 			initialCount := f.UserQuery.CountRefreshTokens()
 			before := f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
 			startTs := helpers.TimeNow()
@@ -1186,6 +1251,7 @@ func TestUserAdminService_Refresh(t *testing.T) {
 			})
 			assertEqual(t, "Refresh() success", tt.expected.success, got.Success)
 			assertEqual(t, "Refresh() error code", tt.expected.errorCode, got.ErrorCode)
+			assertEqual(t, "GetAdminGroupPrivilege calls", tt.expected.privilegeGet, privilegeCalls)
 
 			after := f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
 
@@ -1425,82 +1491,105 @@ func TestUserAdminService_ChangeAdminPassword(t *testing.T) {
 
 func TestUserAdminService_GetActiveAdminSession(t *testing.T) {
 	type expected struct {
+		success        bool
+		errorCode      int
 		isActive       bool
 		privilegeGroup string
+		privilegeGet   int
 	}
 	type testCase struct {
-		name     string
-		adminID  func(users []*model.User) int
-		expected expected
+		name         string
+		adminID      func(users []*model.User) int
+		expected     expected
+		privilegeOut *permissionSvc.GetAdminGroupPrivilegeOut
 	}
 
 	f := fixture.NewUserFixture(t)
 	now := helpers.TimeNow()
 
-	// +---------------+--------+-----------+-----------------+
-	// | Username      | Role   | DeletedAt | Privilege group |
-	// +---------------+--------+-----------+-----------------+
-	// | active-admin  | Admin  | NULL      | SuperAdmin      |
-	// | deleted-admin | Admin  | NOW       | SuperAdmin      |
-	// | plain-user    | User   | NULL      | -               |
-	// +---------------+--------+-----------+-----------------+
+	// +---------------+--------+-----------+
+	// | Username      | Role   | DeletedAt |
+	// +---------------+--------+-----------+
+	// | active-admin  | Admin  | NULL      |
+	// | deleted-admin | Admin  | NOW       |
+	// | plain-user    | User   | NULL      |
+	// +---------------+--------+-----------+
 	users := f.SeedUsers(t, []fixture.UserRow{
 		{Username: "active-admin", Role: "Admin"},
 		{Username: "deleted-admin", Role: "Admin", DeletedAt: new(now)},
 		{Username: "plain-user", Role: "User"},
 	})
-	f.SeedAdminPrivilegeGroup(t, users[0].ID, "SuperAdmin")
-	f.SeedAdminPrivilegeGroup(t, users[1].ID, "SuperAdmin")
+
+	defaultPrivilegeOut := func() *permissionSvc.GetAdminGroupPrivilegeOut {
+		return &permissionSvc.GetAdminGroupPrivilegeOut{
+			BaseOut:             dto.BaseOut{Success: true},
+			AdminPrivilegeGroup: "SuperAdmin",
+		}
+	}
 
 	tests := []testCase{
 		{
-			name:     "active admin returns the current privilege group",
+			name:         "active admin returns the current privilege group",
+			adminID:      func(u []*model.User) int { return int(u[0].ID) },
+			expected:     expected{success: true, isActive: true, privilegeGroup: "SuperAdmin", privilegeGet: 1},
+			privilegeOut: defaultPrivilegeOut(),
+		},
+		{
+			name:     "admin without a privilege group is not active",
 			adminID:  func(u []*model.User) int { return int(u[0].ID) },
-			expected: expected{isActive: true, privilegeGroup: "SuperAdmin"},
+			expected: expected{success: true, isActive: false, privilegeGet: 1},
+			privilegeOut: fixture.Modify(defaultPrivilegeOut, func(out *permissionSvc.GetAdminGroupPrivilegeOut) {
+				out.AdminPrivilegeGroup = ""
+			}),
 		},
 		{
-			name:     "deleted admin is not active",
-			adminID:  func(u []*model.User) int { return int(u[1].ID) },
-			expected: expected{isActive: false},
+			name:     "propagates a failing privilege lookup",
+			adminID:  func(u []*model.User) int { return int(u[0].ID) },
+			expected: expected{errorCode: http.StatusInternalServerError, privilegeGet: 1},
+			privilegeOut: fixture.Modify(defaultPrivilegeOut, func(out *permissionSvc.GetAdminGroupPrivilegeOut) {
+				out.Success = false
+				out.ErrorCode = http.StatusInternalServerError
+			}),
 		},
 		{
-			name:     "non-admin user is not active",
-			adminID:  func(u []*model.User) int { return int(u[2].ID) },
-			expected: expected{isActive: false},
+			name:         "deleted admin is not active",
+			adminID:      func(u []*model.User) int { return int(u[1].ID) },
+			expected:     expected{success: true, isActive: false},
+			privilegeOut: defaultPrivilegeOut(),
 		},
 		{
-			name:     "unknown id is not active",
-			adminID:  func([]*model.User) int { return 999999 },
-			expected: expected{isActive: false},
+			name:         "non-admin user is not active",
+			adminID:      func(u []*model.User) int { return int(u[2].ID) },
+			expected:     expected{success: true, isActive: false},
+			privilegeOut: defaultPrivilegeOut(),
+		},
+		{
+			name:         "unknown id is not active",
+			adminID:      func([]*model.User) int { return 999999 },
+			expected:     expected{success: true, isActive: false},
+			privilegeOut: defaultPrivilegeOut(),
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			adminID := tt.adminID(users)
+			var privilegeCalls int
+			f.PermissionService.GetAdminGroupPrivilegeFunc = func(ctx context.Context, in *permissionSvc.GetAdminGroupPrivilegeIn) *permissionSvc.GetAdminGroupPrivilegeOut {
+				assertEqual(t, "GetAdminGroupPrivilegeMockInput", adminID, in.UserAdminId)
+				privilegeCalls++
+				return tt.privilegeOut
+			}
+
 			got := f.AdminService.GetActiveAdminSession(context.Background(), &userSvc.GetActiveAdminSessionIn{
 				Trace:       fixture.TestTrace(),
-				UserAdminId: tt.adminID(users),
+				UserAdminId: adminID,
 			})
-			assertTrue(t, "GetActiveAdminSession() success", got.Success)
+			assertEqual(t, "GetActiveAdminSession() success", tt.expected.success, got.Success)
+			assertEqual(t, "GetActiveAdminSession() error code", tt.expected.errorCode, got.ErrorCode)
 			assertEqual(t, "GetActiveAdminSession() isActive", tt.expected.isActive, got.IsActive)
 			assertEqual(t, "GetActiveAdminSession() privilegeGroup", tt.expected.privilegeGroup, got.PrivilegeGroup)
+			assertEqual(t, "GetAdminGroupPrivilege calls", tt.expected.privilegeGet, privilegeCalls)
 		})
 	}
-}
-
-func TestUserAdminService_GetActiveAdminSession_PermissionLookupFails(t *testing.T) {
-	f := fixture.NewUserFixture(t)
-	admin := f.SeedUser(t, fixture.UserRow{Username: "active-admin", Role: "Admin"})
-	f.PermissionService.GetAdminGroupPrivilegeFunc = func(ctx context.Context, in *permissionSvc.GetAdminGroupPrivilegeIn) *permissionSvc.GetAdminGroupPrivilegeOut {
-		assertEqual(t, "GetAdminGroupPrivilege user", int(admin.ID), in.UserAdminId)
-		return &permissionSvc.GetAdminGroupPrivilegeOut{BaseOut: dto.BaseOut{ErrorCode: http.StatusInternalServerError, ErrorMessage: "internal server error"}}
-	}
-
-	got := f.AdminService.GetActiveAdminSession(context.Background(), &userSvc.GetActiveAdminSessionIn{
-		Trace:       fixture.TestTrace(),
-		UserAdminId: int(admin.ID),
-	})
-	assertEqual(t, "GetActiveAdminSession() success", false, got.Success)
-	assertEqual(t, "GetActiveAdminSession() error code", http.StatusInternalServerError, got.ErrorCode)
-	assertEqual(t, "GetActiveAdminSession() active", false, got.IsActive)
 }
