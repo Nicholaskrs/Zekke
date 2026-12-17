@@ -229,7 +229,7 @@ func TestPermissionAdminService_InsertNewPrivilegeGroup(t *testing.T) {
 		{
 			name:     "rejects an existing privilege group",
 			input:    input{UserAdminId: 10, AdminPrivilegeGroup: "Admin", PrivilegeGroup: "NewGroup", Description: "Again"},
-			expected: expected{errorCode: http.StatusConflict, errorMessage: "PrivilegeGroup already exists"},
+			expected: expected{errorCode: http.StatusBadRequest, errorMessage: "PrivilegeGroup already exists"},
 		},
 		{
 			name:      "rejects, Context cancelled",
@@ -358,7 +358,7 @@ func TestPermissionAdminService_AssignPrivilegeToGroup(t *testing.T) {
 		{
 			name:     "rejects assigning the same privilege twice",
 			input:    input{AdminPrivilegeGroup: "Admin", UserAdminId: 10, PrivilegeCode: "ViewReports", TargetPrivilegeGroup: "TargetGroup"},
-			expected: expected{errorCode: http.StatusConflict, errorMessage: "Privilege is already assigned to the group"},
+			expected: expected{errorCode: http.StatusBadRequest, errorMessage: "Privilege is already assigned to the group"},
 		},
 		{
 			name:      "rejects, Context cancelled",

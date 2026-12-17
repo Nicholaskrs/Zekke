@@ -76,8 +76,10 @@ func (i *UserServiceImpl) GetUser(ctx context.Context, paramIn *GetUserIn) *GetU
   `resp.Success = true` only at the very end.
 - **Expected failure** (not found, validation, forbidden, conflict): set
   `resp.ErrorMessage` (short, client-safe, lowercase) and `resp.ErrorCode` (an
-  `http.Status...` constant), then return. Codes in use: 400 bad input, 401 bad
-  credentials, 403 no privilege / expired, 404 not found, 422 duplicate.
+  `http.Status...` constant), then return. Reuse the code this module already
+  returns for the same kind of failure. House policy: **duplicates ("already
+  exists", "already assigned") are 400 Bad Request**, not 409 or 422. A service
+  never returns 422; that code is reserved for request-binding validation (below).
 - **Unexpected error**: `helpers.HandleErr(i.Logger, paramIn.Trace, &resp.BaseOut, err, "Method(): what failed")`.
   It maps context cancel/timeout to 499/504, `sql.ErrNoRows` to 404, else 500,
   and logs. The message format is always `"MethodName(): failed to <action>"`.

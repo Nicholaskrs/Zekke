@@ -216,17 +216,17 @@ func TestUserService_Register(t *testing.T) {
 		{
 			name:     "rejects a duplicate username",
 			input:    input{Username: "taken", Email: "other@test.com", Password: "helloWorld", FullName: "John Smith", UserRole: "User"},
-			expected: expected{errorCode: http.StatusUnprocessableEntity},
+			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
 			name:     "rejects a username registered by an earlier successful case",
 			input:    input{Username: "new-user", Email: "other2@test.com", Password: "helloWorld", FullName: "John Smith", UserRole: "User"},
-			expected: expected{errorCode: http.StatusUnprocessableEntity},
+			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
 			name:     "rejects duplicate email without partial changes",
 			input:    input{Username: "new-user3", Email: "TAKEN@test.com", Password: "helloWorld", FullName: "John Smith", UserRole: "User"},
-			expected: expected{errorCode: http.StatusUnprocessableEntity},
+			expected: expected{errorCode: http.StatusBadRequest},
 		},
 		{
 			name:     "username of a soft deleted user fails on the unique constraint",
