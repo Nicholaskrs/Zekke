@@ -19,6 +19,11 @@ type AppErr struct {
 }
 
 func (e *AppErr) Error() string {
+	// Wrap has no message of its own, so show only the wrapped error instead of
+	// a leading ": ".
+	if e.wrapped != nil && e.msg == "" {
+		return e.wrapped.Error()
+	}
 	if e.wrapped != nil {
 		return fmt.Sprintf("%s: %s", e.msg, e.wrapped.Error())
 	}

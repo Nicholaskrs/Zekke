@@ -2,7 +2,7 @@ package trace
 
 import (
 	"context"
-	"fmt"
+	"template-go/base/helpers"
 	"template-go/util/config"
 	"time"
 
@@ -29,7 +29,7 @@ func Init(ctx context.Context, config config.Config) (shutdown func(context.Cont
 		otlptracegrpc.WithTimeout(30*time.Second),
 	)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create otlp exporter: %w", err)
+		return nil, helpers.Wrap(err)
 	}
 
 	res, err := resource.New(ctx,
@@ -39,7 +39,7 @@ func Init(ctx context.Context, config config.Config) (shutdown func(context.Cont
 		),
 	)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create resource: %w", err)
+		return nil, helpers.Wrap(err)
 	}
 
 	tp = sdktrace.NewTracerProvider(

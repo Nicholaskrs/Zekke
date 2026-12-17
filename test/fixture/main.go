@@ -9,6 +9,8 @@ import (
 
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
+
+	"template-go/base/helpers"
 )
 
 // RunMain starts a PostgreSQL container, runs the package's tests, then stops
@@ -72,11 +74,11 @@ func containerAddr(container testcontainers.Container) (host, port string, err e
 
 	host, err = container.Host(ctx)
 	if err != nil {
-		return "", "", fmt.Errorf("host: %w", err)
+		return "", "", helpers.Wrap(err)
 	}
 	mapped, err := container.MappedPort(ctx, "5432/tcp")
 	if err != nil {
-		return "", "", fmt.Errorf("port: %w", err)
+		return "", "", helpers.Wrap(err)
 	}
 	return host, mapped.Port(), nil
 }

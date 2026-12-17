@@ -2,7 +2,6 @@ package middleware
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,6 +9,7 @@ import (
 
 	"template-go/base/auth"
 	"template-go/base/constants"
+	"template-go/base/helpers"
 	"template-go/util/config"
 
 	"github.com/gin-gonic/gin"
@@ -130,12 +130,12 @@ func TestAuthorizeAdminJWT(t *testing.T) {
 func TestRequireActiveAdmin(t *testing.T) {
 	active := func(_ context.Context, adminID int) (string, bool, error) {
 		if adminID != 9 {
-			return "", false, errors.New("unexpected admin id")
+			return "", false, helpers.Err("unexpected admin id")
 		}
 		return "CurrentGroup", true, nil
 	}
 	inactive := func(context.Context, int) (string, bool, error) { return "", false, nil }
-	failing := func(context.Context, int) (string, bool, error) { return "", false, errors.New("db down") }
+	failing := func(context.Context, int) (string, bool, error) { return "", false, helpers.Err("db down") }
 
 	valid := "Bearer " + adminToken(t, 9, "GroupInToken")
 	tests := []struct {

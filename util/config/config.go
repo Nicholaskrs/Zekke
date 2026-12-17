@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"template-go/base/helpers"
 
 	"github.com/rs/zerolog"
 	"github.com/spf13/viper"
@@ -50,12 +51,12 @@ func LoadConfig(path string) (config Config, err error) {
 
 	if err = v.ReadInConfig(); err != nil {
 		if _, ok := err.(viper.ConfigFileNotFoundError); ok == true {
-			return config, fmt.Errorf(
+			return config, helpers.Err(fmt.Sprintf(
 				"config.env not found in %q: copy config.env.example to config.env and fill in the values",
 				path,
-			)
+			))
 		}
-		return config, fmt.Errorf("failed to read config: %w", err)
+		return config, helpers.Wrap(err)
 	}
 
 	err = v.Unmarshal(&config)
@@ -83,9 +84,9 @@ func (c Config) ValidateSecrets() error {
 func validateSecret(name, value string, minLength int) error {
 	switch {
 	case value == "":
-		return fmt.Errorf("%s is not set", name)
+		return helpers.Err(fmt.Sprintf("%s is not set", name))
 	case len(value) < minLength:
-		return fmt.Errorf("%s must be at least %d characters long", name, minLength)
+		return helpers.Err(fmt.Sprintf("%s must be at least %d characters long", name, minLength))
 	}
 	return nil
 }
@@ -117,7 +118,7 @@ func (c Config) ZerologLevel() (zerolog.Level, error) {
 	}
 	level, err := zerolog.ParseLevel(strings.ToLower(c.LogLevel))
 	if err != nil {
-		return zerolog.NoLevel, fmt.Errorf("LOG_LEVEL %q is not a valid level", c.LogLevel)
+		return zerolog.NoLevel, helpers.Err(fmt.Sprintf("LOG_LEVEL %q is not a valid level", c.LogLevel))
 	}
 	return level, nil
 }

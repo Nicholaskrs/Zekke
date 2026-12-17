@@ -60,7 +60,7 @@ const shutdownTimeout = 15 * time.Second
 // letting in-flight requests finish and flushing traces before returning.
 func runServer(loadConfig config.Config, logger logger.Logger) error {
 	if err := loadConfig.ValidateSecrets(); err != nil {
-		return fmt.Errorf("insecure configuration: %w", err)
+		return helpers.Wrap(err)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -92,7 +92,7 @@ func runServer(loadConfig config.Config, logger logger.Logger) error {
 	// By default gin trusts X-Forwarded-For from any peer, so clients could spoof
 	// their IP and escape per-IP rate limits. Trust only the configured proxies.
 	if err := router.SetTrustedProxies(loadConfig.TrustedProxyList()); err != nil {
-		return fmt.Errorf("invalid TRUSTED_PROXIES: %w", err)
+		return helpers.Wrap(err)
 	}
 	router.Use(trace.GinHandler)
 	router.Use(logger.RouterLogger())
@@ -136,7 +136,7 @@ func runServer(loadConfig config.Config, logger logger.Logger) error {
 	select {
 	case err := <-serveErr:
 		if errors.Is(err, http.ErrServerClosed) == false {
-			return fmt.Errorf("http server: %w", err)
+			return helpers.Wrap(err)
 		}
 		return nil
 	case <-ctx.Done():
@@ -146,7 +146,7 @@ func runServer(loadConfig config.Config, logger logger.Logger) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	if err := server.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("http server shutdown: %w", err)
+		return helpers.Wrap(err)
 	}
 	return nil
 }
