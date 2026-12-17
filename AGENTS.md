@@ -87,7 +87,5 @@ Read the one that matches your task:
 
 ## Commits
 
-Conventional Commits: `type(scope): subject` in lowercase imperative —
-`feat`, `fix`, `refactor`, `style`, `test`, `docs`, `chore`. Scope is optional
-(a package such as `firebase`, or a review-finding ID such as `MEDIUM-12`).
-Keep one logical change per commit. Never commit `config.env`.
+`type: subject`, mostly `feat:` or `fix:`. Keep one logical change per commit.
+Never commit `config.env`.
