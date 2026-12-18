@@ -60,17 +60,43 @@ func isNil(v any) bool {
 	return false
 }
 
-func assertTimeAfter(t *testing.T, name string, want, got time.Time) {
-	t.Helper()
-	if got.After(want) == false {
-		t.Fatalf("%s = %v, want after %v", name, got, want)
-	}
-}
-
 func assertWithin(t *testing.T, name string, want, got time.Time, delta time.Duration) {
 	t.Helper()
 	diff := got.Sub(want)
 	if diff < -delta || diff > delta {
 		t.Fatalf("%s = %v, want %v (+/- %v)", name, got, want, delta)
 	}
+}
+
+// assertSetByCall fails unless got was set by the call under test: not before
+// startAt, which the test takes right before the call.
+func assertSetByCall(t *testing.T, name string, startAt, got time.Time) {
+	t.Helper()
+	// PostgreSQL stores microseconds, so a time written right at startAt can
+	// round to just below a nanosecond startAt.
+	earliest := startAt.Truncate(time.Microsecond)
+	if got.Before(earliest) == true {
+		t.Fatalf("%s = %v, want set by the call (not before %v)", name, got, earliest)
+	}
+}
+
+// assertPtrSetByCall is assertSetByCall for a nullable column.
+func assertPtrSetByCall(t *testing.T, name string, startAt time.Time, got *time.Time) {
+	t.Helper()
+	if got == nil {
+		t.Fatalf("%s is NULL, want set by the call", name)
+	}
+	assertSetByCall(t, name, startAt, *got)
+}
+
+// insertedRows returns the rows of after whose key is not in before: the rows
+// the call inserted.
+func insertedRows[K comparable, V any](before, after map[K]V) []V {
+	var rows []V
+	for key, row := range after {
+		if _, ok := before[key]; ok == false {
+			rows = append(rows, row)
+		}
+	}
+	return rows
 }

@@ -59,6 +59,12 @@ These are house rules. Follow them even where common Go style differs.
    function gets a doc comment.
 10. **Follow the existing pattern** of the nearest similar code. `modules/user/` is
    the reference module; copy its shape rather than inventing a new one.
+11. **Service tests check every table, like a human reviewer would.** Seed once
+   per test and run cases in order (no re-seeding per case); take IDs from what
+   the seed helpers return, never literals; keep the `t.Run` body free of
+   case-specific `if`s; and in every case check every table the service
+   touches, directly or not. Details and reasons:
+   [`docs/agents/workflows/writing-tests.md`](docs/agents/workflows/writing-tests.md).
 
 ## Where things go
 

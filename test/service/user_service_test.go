@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -18,6 +19,9 @@ import (
 const (
 	testJwtSecret = "service-test-secret"
 	testJwtIssuer = "zekke-service-test"
+
+	// unknownID is an ID no seeded row has.
+	unknownID = 999999
 )
 
 // parseUserClaims verifies the signature of an access token issued by UserService.
@@ -30,12 +34,49 @@ func parseUserClaims(t *testing.T, token string) *auth.UserClaims {
 	return claims
 }
 
+// assertNewRefreshToken checks a refresh token row the call inserted: it belongs
+// to userID, stores the hash of the raw token the call returned, is unused and
+// unrevoked, and expires RefreshTTL after the call.
+func assertNewRefreshToken(t *testing.T, startAt time.Time, row model.RefreshToken, userID uint, rawToken string) {
+	t.Helper()
+	assertEqual(t, "new token UserID", userID, row.UserID)
+	assertEqual(t, "new token TokenHash", helpers.HashToken(rawToken), row.TokenHash)
+	assertNotEmpty(t, "new token FamilyID", row.FamilyID)
+	assertNil(t, "new token UsedAt", row.UsedAt)
+	assertNil(t, "new token RevokedAt", row.RevokedAt)
+	assertPtrSetByCall(t, "new token ExpireAt", startAt.Add(constants.RefreshTTL), row.ExpireAt)
+	assertSetByCall(t, "new token CreatedTs", startAt, row.Timestamp.CreatedTs)
+	assertSetByCall(t, "new token LastUpdatedTs", startAt, row.Timestamp.LastUpdatedTs)
+}
+
+// expectUsed checks that the call consumed a refresh token and returns the row
+// it should now be: before, with UsedAt and LastUpdatedTs set by the call.
+func expectUsed(t *testing.T, startAt time.Time, before, after model.RefreshToken) model.RefreshToken {
+	t.Helper()
+	assertPtrSetByCall(t, "UsedAt", startAt, after.UsedAt)
+	assertSetByCall(t, "LastUpdatedTs", startAt, after.Timestamp.LastUpdatedTs)
+	before.UsedAt = after.UsedAt
+	before.Timestamp = &model.Timestamp{CreatedTs: before.Timestamp.CreatedTs, LastUpdatedTs: after.Timestamp.LastUpdatedTs}
+	return before
+}
+
+// expectRevoked checks that the call revoked a refresh token and returns the row
+// it should now be: before, with RevokedAt and LastUpdatedTs set by the call.
+func expectRevoked(t *testing.T, startAt time.Time, before, after model.RefreshToken) model.RefreshToken {
+	t.Helper()
+	assertPtrSetByCall(t, "RevokedAt", startAt, after.RevokedAt)
+	assertSetByCall(t, "LastUpdatedTs", startAt, after.Timestamp.LastUpdatedTs)
+	before.RevokedAt = after.RevokedAt
+	before.Timestamp = &model.Timestamp{CreatedTs: before.Timestamp.CreatedTs, LastUpdatedTs: after.Timestamp.LastUpdatedTs}
+	return before
+}
+
 // findTokenByRaw returns the stored refresh token whose hash matches the raw token.
-func findTokenByRaw(tokens []model.RefreshToken, raw string) *model.RefreshToken {
+func findTokenByRaw(tokens map[uint]model.RefreshToken, raw string) *model.RefreshToken {
 	hash := helpers.HashToken(raw)
-	for i := range tokens {
-		if tokens[i].TokenHash == hash {
-			return &tokens[i]
+	for _, tk := range tokens {
+		if tk.TokenHash == hash {
+			return &tk
 		}
 	}
 	return nil
@@ -49,6 +90,7 @@ func TestUserService_LoginUser(t *testing.T) {
 	type expected struct {
 		success   bool
 		errorCode int
+		user      *model.User // the account that logs in
 	}
 	type testCase struct {
 		name     string
@@ -65,23 +107,22 @@ func TestUserService_LoginUser(t *testing.T) {
 	// | deleted-user | User  | soft deleted        |
 	// | admin-login  | Admin | admin, not allowed  |
 	// +--------------+-------+---------------------+
-	users := f.SeedUsers(t, []fixture.UserRow{
+	seedUsers := f.SeedUsers(t, []fixture.UserRow{
 		{Username: "alice", Email: "alice@example.test", Password: "secret123"},
-		{Username: "deleted-user", Password: "secret123", DeletedAt: new(time.Now())},
+		{Username: "deleted-user", Password: "secret123", DeletedAt: new(helpers.TimeNow())},
 		{Username: "admin-login", Role: "Admin", Password: "secret123"},
 	})
-	alice := users[0]
 
 	tests := []testCase{
 		{
 			name:     "logs in with valid credentials",
 			input:    input{Username: "alice", Password: "secret123"},
-			expected: expected{success: true},
+			expected: expected{success: true, user: seedUsers[0]},
 		},
 		{
 			name:     "logs in twice creating independent token families",
 			input:    input{Username: "alice", Password: "secret123"},
-			expected: expected{success: true},
+			expected: expected{success: true, user: seedUsers[0]},
 		},
 		{
 			name:     "rejects wrong password",
@@ -106,7 +147,7 @@ func TestUserService_LoginUser(t *testing.T) {
 		{
 			name:     "username is case-insensitive",
 			input:    input{Username: "ALICE", Password: "secret123"},
-			expected: expected{success: true},
+			expected: expected{success: true, user: seedUsers[0]},
 		},
 		{
 			name:     "rejects soft deleted user",
@@ -122,9 +163,12 @@ func TestUserService_LoginUser(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			initialTokens := f.UserQuery.CountRefreshTokens()
-			startTs := helpers.TimeNow()
+			// 1. Previous data.
+			beforeUsers := f.UserQuery.GetAllUsers()
+			beforeTokens := f.UserQuery.GetAllRefreshTokens()
+			startAt := helpers.TimeNow()
 
+			// 2. Run it.
 			got := f.Service.LoginUser(context.Background(), &userSvc.LoginUserIn{
 				Trace:    fixture.TestTrace(),
 				Username: tt.input.Username,
@@ -133,34 +177,36 @@ func TestUserService_LoginUser(t *testing.T) {
 			assertEqual(t, "LoginUser() success", tt.expected.success, got.Success)
 			assertEqual(t, "LoginUser() error code", tt.expected.errorCode, got.ErrorCode)
 
-			if tt.expected.success == false {
-				assertEqual(t, "RefreshTokenCount", initialTokens, f.UserQuery.CountRefreshTokens())
+			// 3. Check everything that might have changed.
+			afterTokens := f.UserQuery.GetAllRefreshTokens()
+			wantTokens := maps.Clone(beforeTokens)
+			if tt.expected.success == true {
+				assertEqual(t, "UserID", tt.expected.user.ID, got.UserID)
+				assertEqual(t, "UserRole", tt.expected.user.Role, got.UserRole)
+				assertEqual(t, "FullName", tt.expected.user.FullName, got.FullName)
+				assertEqual(t, "Username", tt.expected.user.Username, got.Username)
+
+				claims := parseUserClaims(t, got.Token)
+				assertEqual(t, "claims.ID", tt.expected.user.ID, claims.ID)
+				assertEqual(t, "claims.Email", tt.expected.user.Email, claims.Email)
+				assertEqual(t, "claims.Role", tt.expected.user.Role, claims.Role)
+				assertEqual(t, "claims.Issuer", testJwtIssuer, claims.Issuer)
+				assertWithin(t, "claims.ExpiresAt", startAt.Add(constants.AccessTTL), claims.ExpiresAt.Time, time.Minute)
+
+				// A login stores one refresh token, in a family no earlier token has.
+				inserted := insertedRows(beforeTokens, afterTokens)
+				assertEqual(t, "inserted refresh tokens", 1, len(inserted))
+				assertNewRefreshToken(t, startAt, inserted[0], tt.expected.user.ID, got.RefreshToken)
+				for _, earlier := range beforeTokens {
+					assertTrue(t, "refresh token family is new", earlier.FamilyID != inserted[0].FamilyID)
+				}
+				wantTokens[inserted[0].ID] = inserted[0]
+			} else {
 				assertEqual(t, "Token", "", got.Token)
 				assertEqual(t, "RefreshToken", "", got.RefreshToken)
-				return
 			}
-
-			assertEqual(t, "UserID", alice.ID, got.UserID)
-			assertEqual(t, "UserRole", "User", got.UserRole)
-			assertEqual(t, "FullName", "Test User", got.FullName)
-			assertEqual(t, "Username", "alice", got.Username)
-
-			claims := parseUserClaims(t, got.Token)
-			assertEqual(t, "claims.ID", alice.ID, claims.ID)
-			assertEqual(t, "claims.Email", "alice@example.test", claims.Email)
-			assertEqual(t, "claims.Role", "User", claims.Role)
-			assertEqual(t, "claims.Issuer", testJwtIssuer, claims.Issuer)
-			assertWithin(t, "claims.ExpiresAt", startTs.Add(constants.AccessTTL), claims.ExpiresAt.Time, time.Minute)
-
-			assertEqual(t, "RefreshTokenCount", initialTokens+1, f.UserQuery.CountRefreshTokens())
-			stored := findTokenByRaw(f.UserQuery.FindRefreshTokensByUserID(alice.ID), got.RefreshToken)
-			if stored == nil {
-				t.Fatal("refresh token is not stored (hashed) for the user")
-			}
-			assertNotEmpty(t, "stored FamilyID", stored.FamilyID)
-			assertNil(t, "stored UsedAt", stored.UsedAt)
-			assertNil(t, "stored RevokedAt", stored.RevokedAt)
-			assertWithin(t, "stored ExpireAt", startTs.Add(constants.RefreshTTL), *stored.ExpireAt, time.Minute)
+			assertEqual(t, "refresh tokens", wantTokens, afterTokens)
+			assertEqual(t, "users", beforeUsers, f.UserQuery.GetAllUsers())
 		})
 	}
 }
@@ -186,15 +232,15 @@ func TestUserService_Register(t *testing.T) {
 	f := fixture.NewUserFixture(t)
 	f.SeedRole(t, "User")
 
-	// +--------------+-----------------+-----------------------+
-	// | Username     | Email           | DeletedAt             |
-	// +--------------+-----------------+-----------------------+
-	// | taken        | taken@test.com  | NULL                  |
-	// | deleted-name | deleted@test.com| NOW		            |
-	// +--------------+-----------------+-----------------------+
+	// +--------------+------------------+-----------+
+	// | Username     | Email            | DeletedAt |
+	// +--------------+------------------+-----------+
+	// | taken        | taken@test.com   | NULL      |
+	// | deleted-name | deleted@test.com | NOW       |
+	// +--------------+------------------+-----------+
 	f.SeedUsers(t, []fixture.UserRow{
 		{Username: "taken", Email: "taken@test.com"},
-		{Username: "deleted-name", Email: "deleted@test.com", DeletedAt: new(time.Now())},
+		{Username: "deleted-name", Email: "deleted@test.com", DeletedAt: new(helpers.TimeNow())},
 	})
 
 	tests := []testCase{
@@ -237,9 +283,12 @@ func TestUserService_Register(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			initialCount := f.UserQuery.CountUsers()
-			startTs := helpers.TimeNow()
+			// 1. Previous data.
+			beforeUsers := f.UserQuery.GetAllUsers()
+			beforeRoles := f.UserQuery.GetAllRoles()
+			startAt := helpers.TimeNow()
 
+			// 2. Run it.
 			got := f.Service.Register(context.Background(), &userSvc.UserRegisterIn{
 				Trace:    fixture.TestTrace(),
 				Username: tt.input.Username,
@@ -251,34 +300,35 @@ func TestUserService_Register(t *testing.T) {
 			assertEqual(t, "Register() success", tt.expected.success, got.Success)
 			assertEqual(t, "Register() error code", tt.expected.errorCode, got.ErrorCode)
 
-			if tt.expected.success == false {
-				assertEqual(t, "UserCount", initialCount, f.UserQuery.CountUsers())
-				return
+			// 3. Check everything that might have changed.
+			afterUsers := f.UserQuery.GetAllUsers()
+			wantUsers := maps.Clone(beforeUsers)
+			if tt.expected.success == true {
+				inserted := insertedRows(beforeUsers, afterUsers)
+				assertEqual(t, "inserted users", 1, len(inserted))
+				user := inserted[0]
+				assertNotEmpty(t, "inserted ExternalID", user.ExternalID)
+				assertEqual(t, "inserted Username", tt.input.Username, user.Username)
+				assertEqual(t, "inserted Email", tt.input.Email, user.Email)
+				assertTrue(t, "inserted password verifies", helpers.VerifyPassword(tt.input.Password, user.Password))
+				assertEqual(t, "inserted FullName", tt.input.FullName, user.FullName)
+				assertEqual(t, "inserted Role", tt.input.UserRole, user.Role)
+				assertNil(t, "inserted DeletedAt", user.DeletedAt)
+				assertSetByCall(t, "inserted CreatedTs", startAt, user.Timestamp.CreatedTs)
+				assertSetByCall(t, "inserted LastUpdatedTs", startAt, user.Timestamp.LastUpdatedTs)
+				wantUsers[user.ID] = user
 			}
-
-			assertEqual(t, "UserCount", initialCount+1, f.UserQuery.CountUsers())
-			inserted := f.UserQuery.FindByUsername(tt.input.Username)
-			assertNil(t, "inserted DeletedAt", inserted.DeletedAt)
-			assertNotEmpty(t, "inserted ExternalID", inserted.ExternalID)
-			assertEqual(t, "inserted Email", tt.input.Email, inserted.Email)
-			assertEqual(t, "inserted FullName", tt.input.FullName, inserted.FullName)
-			assertEqual(t, "inserted Role", tt.input.UserRole, inserted.Role)
-			assertTrue(t, "inserted password is hashed", inserted.Password != tt.input.Password)
-			assertTrue(t, "inserted password verifies", helpers.VerifyPassword(tt.input.Password, inserted.Password))
-			assertTimeAfter(t, "inserted CreatedTs", startTs.Add(-time.Second), inserted.Timestamp.CreatedTs)
+			assertEqual(t, "users", wantUsers, afterUsers)
+			assertEqual(t, "roles", beforeRoles, f.UserQuery.GetAllRoles())
 		})
 	}
 }
 
 func TestUserService_GetUser(t *testing.T) {
 	type expected struct {
-		success    bool
-		errorCode  int
-		externalID string
-		username   string
-		email      string
-		fullName   string
-		role       string
+		success   bool
+		errorCode int
+		user      *model.User
 	}
 	type testCase struct {
 		name     string
@@ -288,33 +338,26 @@ func TestUserService_GetUser(t *testing.T) {
 
 	f := fixture.NewUserFixture(t)
 
-	// +--------------+--------------+
-	// | Username     | DeletedAt    |
-	// +--------------+--------------+
-	// | alice        | NULL         |
-	// | deleted-user | NOW			 |
-	// +--------------+--------------+
-	users := f.SeedUsers(t, []fixture.UserRow{
+	// +--------------+-----------+
+	// | Username     | DeletedAt |
+	// +--------------+-----------+
+	// | alice        | NULL      |
+	// | deleted-user | NOW       |
+	// +--------------+-----------+
+	seedUsers := f.SeedUsers(t, []fixture.UserRow{
 		{Username: "alice", Email: "alice@test.com"},
-		{Username: "deleted-user", DeletedAt: new(time.Now())},
+		{Username: "deleted-user", DeletedAt: new(helpers.TimeNow())},
 	})
 
 	tests := []testCase{
 		{
-			name:   "returns an active user",
-			userID: users[0].ID,
-			expected: expected{
-				success:    true,
-				externalID: users[0].ExternalID,
-				username:   "alice",
-				email:      "alice@test.com",
-				fullName:   users[0].FullName,
-				role:       "User",
-			},
+			name:     "returns an active user",
+			userID:   seedUsers[0].ID,
+			expected: expected{success: true, user: seedUsers[0]},
 		},
 		{
 			name:     "unknown user id",
-			userID:   999999,
+			userID:   unknownID,
 			expected: expected{errorCode: http.StatusNotFound},
 		},
 		{
@@ -324,100 +367,100 @@ func TestUserService_GetUser(t *testing.T) {
 		},
 		{
 			name:     "soft deleted user is hidden",
-			userID:   users[1].ID,
+			userID:   seedUsers[1].ID,
 			expected: expected{errorCode: http.StatusNotFound},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			initialCount := f.UserQuery.CountUsers()
+			// 1. Previous data.
+			beforeUsers := f.UserQuery.GetAllUsers()
 
+			// 2. Run it.
 			got := f.Service.GetUser(context.Background(), &userSvc.GetUserIn{
 				Trace:  fixture.TestTrace(),
 				UserID: tt.userID,
 			})
-			assertEqual(t, "UserCount", initialCount, f.UserQuery.CountUsers())
+			assertEqual(t, "GetUser() success", tt.expected.success, got.Success)
+			assertEqual(t, "GetUser() error code", tt.expected.errorCode, got.ErrorCode)
 
-			if tt.expected.success == false {
+			// 3. Check everything that might have changed.
+			if tt.expected.success == true {
+				assertEqual(t, "GetUser() id", tt.expected.user.ID, got.User.ID)
+				assertEqual(t, "GetUser() externalID", tt.expected.user.ExternalID, got.User.ExternalID)
+				assertEqual(t, "GetUser() username", tt.expected.user.Username, got.User.Username)
+				assertEqual(t, "GetUser() email", tt.expected.user.Email, got.User.Email)
+				assertEqual(t, "GetUser() fullName", tt.expected.user.FullName, got.User.FullName)
+				assertEqual(t, "GetUser() role", tt.expected.user.Role, got.User.Role)
+			} else {
 				assertNil(t, "GetUser() user", got.User)
-				assertFalse(t, "GetUser() success", got.Success)
-				assertEqual(t, "GetUser() error code", tt.expected.errorCode, got.ErrorCode)
-				return
 			}
-			assertTrue(t, "GetUser() success", got.Success)
-			assertEqual(t, "GetUser() error code", 0, got.ErrorCode)
-
-			assertEqual(t, "GetUser() username", tt.expected.username, got.User.Username)
-			assertEqual(t, "GetUser() email", "alice@test.com", got.User.Email)
-			assertEqual(t, "GetUser() id", tt.userID, got.User.ID)
-			assertEqual(t, "GetUser() externalID", tt.expected.externalID, got.User.ExternalID)
-			assertEqual(t, "GetUser() fullName", tt.expected.fullName, got.User.FullName)
-			assertEqual(t, "GetUser() role", tt.expected.role, got.User.Role)
+			assertEqual(t, "users", beforeUsers, f.UserQuery.GetAllUsers())
 		})
 	}
 }
 
 func TestUserService_InsertFcmToken(t *testing.T) {
 	type expected struct {
-		success     bool
-		errorCode   int
-		noOperation bool // token already stored: success, but nothing is written
+		success   bool
+		errorCode int
+		inserted  bool // false for a token the user already has: success, but nothing is written
 	}
 	type testCase struct {
 		name     string
-		userID   func(users []*model.User) uint
+		userID   uint
 		token    string
 		expected expected
 	}
 
 	f := fixture.NewUserFixture(t)
 
-	// +--------------+--------------+
-	// | Username     | DeletedAt    |
-	// +--------------+--------------+
-	// | alice        | NULL         |
-	// | deleted-user | NOW			 |
-	// +--------------+--------------+
-	users := f.SeedUsers(t, []fixture.UserRow{
+	// +--------------+-----------+
+	// | Username     | DeletedAt |
+	// +--------------+-----------+
+	// | alice        | NULL      |
+	// | deleted-user | NOW       |
+	// +--------------+-----------+
+	seedUsers := f.SeedUsers(t, []fixture.UserRow{
 		{Username: "alice"},
-		{Username: "deleted-user", DeletedAt: new(time.Now())},
+		{Username: "deleted-user", DeletedAt: new(helpers.TimeNow())},
 	})
 
 	tests := []testCase{
 		{
 			name:     "stores a token for an active user",
-			userID:   func(u []*model.User) uint { return u[0].ID },
+			userID:   seedUsers[0].ID,
 			token:    "fcm-token-1",
-			expected: expected{success: true},
+			expected: expected{success: true, inserted: true},
 		},
 		{
 			name:     "stores a second token for the same user",
-			userID:   func(u []*model.User) uint { return u[0].ID },
+			userID:   seedUsers[0].ID,
 			token:    "fcm-token-2",
-			expected: expected{success: true},
+			expected: expected{success: true, inserted: true},
 		},
 		{
 			name:     "storing a token the user already has is a no-op",
-			userID:   func(u []*model.User) uint { return u[0].ID },
+			userID:   seedUsers[0].ID,
 			token:    "fcm-token-1",
-			expected: expected{success: true, noOperation: true},
+			expected: expected{success: true},
 		},
 		{
 			name:     "unknown user",
-			userID:   func(u []*model.User) uint { return 999999 },
+			userID:   unknownID,
 			token:    "fcm-token-3",
 			expected: expected{errorCode: http.StatusNotFound},
 		},
 		{
 			name:     "soft deleted user",
-			userID:   func(u []*model.User) uint { return u[1].ID },
+			userID:   seedUsers[1].ID,
 			token:    "fcm-token-4",
 			expected: expected{errorCode: http.StatusNotFound},
 		},
 		{
 			name:     "token longer than the column limit fails without partial changes",
-			userID:   func(u []*model.User) uint { return u[0].ID },
+			userID:   seedUsers[0].ID,
 			token:    strings.Repeat("x", 300),
 			expected: expected{errorCode: http.StatusInternalServerError},
 		},
@@ -425,119 +468,128 @@ func TestUserService_InsertFcmToken(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			initialCount := f.UserQuery.CountFcmTokens()
-			userID := tt.userID(users)
-			startTs := helpers.TimeNow()
+			// 1. Previous data.
+			beforeUsers := f.UserQuery.GetAllUsers()
+			beforeTokens := f.UserQuery.GetAllFcmTokens()
+			startAt := helpers.TimeNow()
 
+			// 2. Run it.
 			got := f.Service.InsertFcmToken(context.Background(), &userSvc.InsertFcmTokenIn{
 				Trace:  fixture.TestTrace(),
-				UserID: userID,
+				UserID: tt.userID,
 				Token:  tt.token,
 			})
 			assertEqual(t, "InsertFcmToken() success", tt.expected.success, got.Success)
 			assertEqual(t, "InsertFcmToken() error code", tt.expected.errorCode, got.ErrorCode)
 
-			if tt.expected.success == false {
-				assertEqual(t, "FcmTokenCount", initialCount, f.UserQuery.CountFcmTokens())
-				return
+			// 3. Check everything that might have changed.
+			afterTokens := f.UserQuery.GetAllFcmTokens()
+			wantTokens := maps.Clone(beforeTokens)
+			if tt.expected.inserted == true {
+				inserted := insertedRows(beforeTokens, afterTokens)
+				assertEqual(t, "inserted fcm tokens", 1, len(inserted))
+				token := inserted[0]
+				assertEqual(t, "inserted UserID", tt.userID, token.UserID)
+				assertEqual(t, "inserted FcmToken", tt.token, token.FcmToken)
+				assertSetByCall(t, "inserted CreatedTs", startAt, token.Timestamp.CreatedTs)
+				assertSetByCall(t, "inserted LastUpdatedTs", startAt, token.Timestamp.LastUpdatedTs)
+				wantTokens[token.ID] = token
 			}
-
-			if tt.expected.noOperation == true {
-				assertEqual(t, "FcmTokenCount", initialCount, f.UserQuery.CountFcmTokens())
-				return
-			}
-
-			assertEqual(t, "FcmTokenCount", initialCount+1, f.UserQuery.CountFcmTokens())
-			stored := f.UserQuery.FindFcmTokensByUserID(userID)
-			last := stored[len(stored)-1]
-			assertEqual(t, "stored token", tt.token, last.FcmToken)
-			assertEqual(t, "stored user id", userID, last.UserID)
-			assertTimeAfter(t, "stored CreatedTs", startTs.Add(-time.Second), last.Timestamp.CreatedTs)
+			assertEqual(t, "fcm tokens", wantTokens, afterTokens)
+			assertEqual(t, "users", beforeUsers, f.UserQuery.GetAllUsers())
 		})
 	}
 }
 
 func TestUserService_DeleteFcmTokenBulk(t *testing.T) {
 	type expected struct {
-		success       bool
-		remainingForA []string
-		remainingForB []string
+		success   bool
+		errorCode int
+		deleted   []uint // IDs of the rows the call deletes
 	}
 	type testCase struct {
-		name         string
-		tokens       []string
-		deleteBefore []string
-		expected     expected
+		name     string
+		userID   uint
+		tokens   []string
+		expected expected
 	}
 
-	// +------+----------+
-	// | User | Tokens   |
-	// +------+----------+
-	// | A    | a1 a2 a3 |
-	// | B    | b1       |
-	// +------+----------+
+	f := fixture.NewUserFixture(t)
+
+	// +--------+----------+
+	// | User   | Tokens   |
+	// +--------+----------+
+	// | user-a | a1 a2 a3 |
+	// | user-b | b1       |
+	// +--------+----------+
+	seedUsers := f.SeedUsers(t, []fixture.UserRow{{Username: "user-a"}, {Username: "user-b"}})
+	seedFcmTokens := f.SeedFcmTokens(t, []fixture.FcmTokenRow{
+		{UserID: seedUsers[0].ID, Token: "a1"},
+		{UserID: seedUsers[0].ID, Token: "a2"},
+		{UserID: seedUsers[0].ID, Token: "a3"},
+		{UserID: seedUsers[1].ID, Token: "b1"},
+	})
+
+	// Cases are sequential: the no-op case deletes what an earlier case already deleted.
 	tests := []testCase{
 		{
+			name:     "rejects a zero user id",
+			userID:   0,
+			tokens:   []string{"a1"},
+			expected: expected{errorCode: http.StatusBadRequest},
+		},
+		{
 			name:     "empty list deletes nothing",
+			userID:   seedUsers[0].ID,
 			tokens:   []string{},
-			expected: expected{success: true, remainingForA: []string{"a1", "a2", "a3"}, remainingForB: []string{"b1"}},
+			expected: expected{success: true},
 		},
 		{
 			name:     "unknown tokens delete nothing",
+			userID:   seedUsers[0].ID,
 			tokens:   []string{"ghost"},
-			expected: expected{success: true, remainingForA: []string{"a1", "a2", "a3"}, remainingForB: []string{"b1"}},
-		},
-		{
-			name:     "deletes only the listed tokens",
-			tokens:   []string{"a1", "a2", "ghost"},
-			expected: expected{success: true, remainingForA: []string{"a3"}, remainingForB: []string{"b1"}},
-		},
-		{
-			name:         "deleting already deleted tokens is a no-op",
-			tokens:       []string{"a1"},
-			deleteBefore: []string{"a1"},
-			expected:     expected{success: true, remainingForA: []string{"a2", "a3"}, remainingForB: []string{"b1"}},
+			expected: expected{success: true},
 		},
 		{
 			name:     "does not delete another user's tokens",
-			tokens:   []string{"a3", "b1"},
-			expected: expected{success: true, remainingForA: []string{"a1", "a2"}, remainingForB: []string{"b1"}},
+			userID:   seedUsers[0].ID,
+			tokens:   []string{"b1"},
+			expected: expected{success: true},
 		},
-	}
-
-	names := func(tokens []model.FcmToken) []string {
-		out := []string{}
-		for _, tk := range tokens {
-			out = append(out, tk.FcmToken)
-		}
-		return out
+		{
+			name:     "deletes only the listed tokens",
+			userID:   seedUsers[0].ID,
+			tokens:   []string{"a1", "a2", "ghost"},
+			expected: expected{success: true, deleted: []uint{seedFcmTokens[0].ID, seedFcmTokens[1].ID}},
+		},
+		{
+			name:     "deleting already deleted tokens is a no-op",
+			userID:   seedUsers[0].ID,
+			tokens:   []string{"a1"},
+			expected: expected{success: true},
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := fixture.NewUserFixture(t)
-			users := f.SeedUsers(t, []fixture.UserRow{{Username: "user-a"}, {Username: "user-b"}})
-			f.SeedFcmTokens(t, []fixture.FcmTokenRow{
-				{UserID: users[0].ID, Token: "a1"},
-				{UserID: users[0].ID, Token: "a2"},
-				{UserID: users[0].ID, Token: "a3"},
-				{UserID: users[1].ID, Token: "b1"},
-			})
-			if len(tt.deleteBefore) > 0 {
-				first := f.Service.DeleteFcmTokenBulk(context.Background(), &userSvc.DeleteFcmTokenBulkIn{
-					Trace: fixture.TestTrace(), UserID: users[0].ID, Tokens: tt.deleteBefore,
-				})
-				assertTrue(t, "initial deletion succeeds", first.Success)
-			}
+			// 1. Previous data.
+			beforeTokens := f.UserQuery.GetAllFcmTokens()
+
+			// 2. Run it.
 			got := f.Service.DeleteFcmTokenBulk(context.Background(), &userSvc.DeleteFcmTokenBulkIn{
 				Trace:  fixture.TestTrace(),
-				UserID: users[0].ID,
+				UserID: tt.userID,
 				Tokens: tt.tokens,
 			})
 			assertEqual(t, "DeleteFcmTokenBulk() success", tt.expected.success, got.Success)
-			assertEqual(t, "DeleteFcmTokenBulk() error code", 0, got.ErrorCode)
-			assertEqual(t, "remaining tokens of A", tt.expected.remainingForA, names(f.UserQuery.FindFcmTokensByUserID(users[0].ID)))
-			assertEqual(t, "remaining tokens of B", tt.expected.remainingForB, names(f.UserQuery.FindFcmTokensByUserID(users[1].ID)))
+			assertEqual(t, "DeleteFcmTokenBulk() error code", tt.expected.errorCode, got.ErrorCode)
+
+			// 3. Check everything that might have changed.
+			wantTokens := maps.Clone(beforeTokens)
+			for _, id := range tt.expected.deleted {
+				delete(wantTokens, id)
+			}
+			assertEqual(t, "fcm tokens", wantTokens, f.UserQuery.GetAllFcmTokens())
 		})
 	}
 }
@@ -550,97 +602,96 @@ func TestUserService_GetUserFcmToken(t *testing.T) {
 	}
 	type testCase struct {
 		name     string
-		userID   func(users []*model.User) uint
+		userID   uint
 		expected expected
 	}
 
 	f := fixture.NewUserFixture(t)
 
-	// +--------------+----------+--------------+
-	// | Username     | Tokens   | DeletedAt    |
-	// +--------------+----------+--------------+
-	// | with-tokens  | t1 t2    | NULL         |
-	// | no-tokens    |          | NULL         |
-	// | other        | o1       | NULL         |
-	// | deleted-user | d1       | NOW	 	    |
-	// +--------------+----------+--------------+
-	users := f.SeedUsers(t, []fixture.UserRow{
+	// +--------------+--------+-----------+
+	// | Username     | Tokens | DeletedAt |
+	// +--------------+--------+-----------+
+	// | with-tokens  | t1 t2  | NULL      |
+	// | no-tokens    |        | NULL      |
+	// | other        | o1     | NULL      |
+	// | deleted-user | d1     | NOW       |
+	// +--------------+--------+-----------+
+	seedUsers := f.SeedUsers(t, []fixture.UserRow{
 		{Username: "with-tokens"},
 		{Username: "no-tokens"},
 		{Username: "other"},
-		{Username: "deleted-user", DeletedAt: new(time.Now())},
+		{Username: "deleted-user", DeletedAt: new(helpers.TimeNow())},
 	})
 	f.SeedFcmTokens(t, []fixture.FcmTokenRow{
-		{UserID: users[0].ID, Token: "t1"},
-		{UserID: users[0].ID, Token: "t2"},
-		{UserID: users[2].ID, Token: "o1"},
-		{UserID: users[3].ID, Token: "d1"},
+		{UserID: seedUsers[0].ID, Token: "t1"},
+		{UserID: seedUsers[0].ID, Token: "t2"},
+		{UserID: seedUsers[2].ID, Token: "o1"},
+		{UserID: seedUsers[3].ID, Token: "d1"},
 	})
 
 	tests := []testCase{
 		{
 			name:     "returns only the tokens of the user",
-			userID:   func(u []*model.User) uint { return u[0].ID },
+			userID:   seedUsers[0].ID,
 			expected: expected{success: true, tokens: []string{"t1", "t2"}},
 		},
 		{
 			name:     "user without tokens returns an empty list",
-			userID:   func(u []*model.User) uint { return u[1].ID },
+			userID:   seedUsers[1].ID,
 			expected: expected{success: true, tokens: []string{}},
 		},
 		{
 			name:     "unknown user",
-			userID:   func(u []*model.User) uint { return 999999 },
-			expected: expected{errorCode: http.StatusNotFound},
+			userID:   unknownID,
+			expected: expected{errorCode: http.StatusNotFound, tokens: []string{}},
 		},
 		{
 			name:     "soft deleted user",
-			userID:   func(u []*model.User) uint { return u[3].ID },
-			expected: expected{errorCode: http.StatusNotFound},
+			userID:   seedUsers[3].ID,
+			expected: expected{errorCode: http.StatusNotFound, tokens: []string{}},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			initialCount := f.UserQuery.CountFcmTokens()
+			// 1. Previous data.
+			beforeUsers := f.UserQuery.GetAllUsers()
+			beforeTokens := f.UserQuery.GetAllFcmTokens()
 
+			// 2. Run it.
 			got := f.Service.GetUserFcmToken(context.Background(), &userSvc.GetUserFcmTokenIn{
 				Trace:  fixture.TestTrace(),
-				UserID: tt.userID(users),
+				UserID: tt.userID,
 			})
 			assertEqual(t, "GetUserFcmToken() success", tt.expected.success, got.Success)
 			assertEqual(t, "GetUserFcmToken() error code", tt.expected.errorCode, got.ErrorCode)
-			assertEqual(t, "FcmTokenCount", initialCount, f.UserQuery.CountFcmTokens())
 
-			if tt.expected.success == false {
-				assertEqual(t, "GetUserFcmToken() tokens", 0, len(got.FcmTokens))
-				return
-			}
 			names := []string{}
 			for _, tk := range got.FcmTokens {
 				names = append(names, tk.FcmToken)
 			}
 			slices.Sort(names)
-			slices.Sort(tt.expected.tokens)
 			assertEqual(t, "GetUserFcmToken() tokens", tt.expected.tokens, names)
+
+			// 3. Check everything that might have changed.
+			assertEqual(t, "fcm tokens", beforeTokens, f.UserQuery.GetAllFcmTokens())
+			assertEqual(t, "users", beforeUsers, f.UserQuery.GetAllUsers())
 		})
 	}
 }
 
 func TestUserService_Refresh(t *testing.T) {
-	type input struct {
-		UserId       int
-		RefreshToken string
-	}
 	type expected struct {
 		success       bool
 		errorCode     int
-		revokedFamily string // family expected to be fully revoked
+		user          *model.User // the owner of the token, on success
+		usedToken     uint        // ID of the token the call consumes, on success
+		revokedFamily string      // family whose tokens the call revokes
 	}
 	type testCase struct {
-		name     string
-		input    input
-		expected expected
+		name         string
+		refreshToken string
+		expected     expected
 	}
 
 	f := fixture.NewUserFixture(t)
@@ -648,14 +699,15 @@ func TestUserService_Refresh(t *testing.T) {
 	now := helpers.TimeNow()
 
 	// {{User table}}
-	// +----------------+-------------------+-----------+
-	// | Username       | Email             | DeletedAt |
-	// +----------------+-------------------+-----------+
-	// | alice      	| alice@test.com	| NULL      |
-	// | bob	   		| {randomized}    	| NULL      |
-	// | deleted-user 	| {randomized}    	| NOW		|
-	// +----------------+-------------------+-----------+
-	users := f.SeedUsers(t, []fixture.UserRow{
+	// +--------------+----------------+-------+-----------+
+	// | Username     | Email          | Role  | DeletedAt |
+	// +--------------+----------------+-------+-----------+
+	// | alice        | alice@test.com | User  | NULL      |
+	// | bob          | {randomized}   | User  | NULL      |
+	// | deleted-user | {randomized}   | User  | NOW       |
+	// | an-admin     | {randomized}   | Admin | NULL      |
+	// +--------------+----------------+-------+-----------+
+	seedUsers := f.SeedUsers(t, []fixture.UserRow{
 		{Username: "alice", Email: "alice@test.com"},
 		{Username: "bob"},
 		{Username: "deleted-user", DeletedAt: new(now)},
@@ -663,138 +715,124 @@ func TestUserService_Refresh(t *testing.T) {
 	})
 
 	// {{RefreshToken table}}
-	// +---------------+-------+--------+---------+---------+
-	// | Token         | User  | Family | State   |         |
-	// +---------------+-------+--------+---------+---------+
-	// | valid         | alice | fam-ok | valid   |         |
-	// | expired       | alice | fam-ex | expired |         |
-	// | revoked       | alice | fam-rv | revoked |         |
-	// | used          | alice | fam-us | used    |         |
-	// | sibling       | alice | fam-us | valid   |         |
-	// | bob-token     | bob   | fam-bo | valid   |         |
-	// | deleted-token | del.  | fam-dl | valid   |         |
-	// +---------------+-------+--------+---------+---------+
-	f.SeedRefreshTokens(t, []fixture.RefreshTokenRow{
-		{UserID: users[0].ID, Token: "valid", Family: "fam-ok"},
-		{UserID: users[0].ID, Token: "expired", Family: "fam-ex", ExpireAt: now.Add(-time.Hour)},
-		{UserID: users[0].ID, Token: "revoked", Family: "fam-rv", RevokedAt: new(now)},
-		{UserID: users[0].ID, Token: "used", Family: "fam-us", UsedAt: new(now)},
-		{UserID: users[0].ID, Token: "sibling", Family: "fam-us"},
-		{UserID: users[1].ID, Token: "bob-token", Family: "fam-bo"},
-		{UserID: users[2].ID, Token: "deleted-token", Family: "fam-dl"},
-		{UserID: users[3].ID, Token: "admin-token", Family: "fam-ad"},
+	// +---------------+--------------+--------+---------+
+	// | Token         | User         | Family | State   |
+	// +---------------+--------------+--------+---------+
+	// | valid         | alice        | fam-ok | valid   |
+	// | expired       | alice        | fam-ex | expired |
+	// | revoked       | alice        | fam-rv | revoked |
+	// | used          | alice        | fam-us | used    |
+	// | sibling       | alice        | fam-us | valid   |
+	// | bob-token     | bob          | fam-bo | valid   |
+	// | deleted-token | deleted-user | fam-dl | valid   |
+	// | admin-token   | an-admin     | fam-ad | valid   |
+	// +---------------+--------------+--------+---------+
+	seedRefreshTokens := f.SeedRefreshTokens(t, []fixture.RefreshTokenRow{
+		{UserID: seedUsers[0].ID, Token: "valid", Family: "fam-ok"},
+		{UserID: seedUsers[0].ID, Token: "expired", Family: "fam-ex", ExpireAt: now.Add(-time.Hour)},
+		{UserID: seedUsers[0].ID, Token: "revoked", Family: "fam-rv", RevokedAt: new(now)},
+		{UserID: seedUsers[0].ID, Token: "used", Family: "fam-us", UsedAt: new(now)},
+		{UserID: seedUsers[0].ID, Token: "sibling", Family: "fam-us"},
+		{UserID: seedUsers[1].ID, Token: "bob-token", Family: "fam-bo"},
+		{UserID: seedUsers[2].ID, Token: "deleted-token", Family: "fam-dl"},
+		{UserID: seedUsers[3].ID, Token: "admin-token", Family: "fam-ad"},
 	})
 
+	// Cases are sequential: the replay case depends on the rotation before it, and
+	// also revokes the token that rotation inserted.
 	tests := []testCase{
 		{
-			name:     "rotates a valid refresh token",
-			input:    input{UserId: int(users[0].ID), RefreshToken: "valid"},
-			expected: expected{success: true},
-		},
-
-		{
-			name:     "replaying a consumed token revokes its whole family",
-			input:    input{UserId: int(users[0].ID), RefreshToken: "valid"},
-			expected: expected{errorCode: http.StatusForbidden, revokedFamily: "fam-ok"},
+			name:         "rotates a valid refresh token",
+			refreshToken: "valid",
+			expected:     expected{success: true, user: seedUsers[0], usedToken: seedRefreshTokens[0].ID},
 		},
 		{
-			name:     "reusing a used token revokes the whole family",
-			input:    input{UserId: int(users[0].ID), RefreshToken: "used"},
-			expected: expected{errorCode: http.StatusForbidden, revokedFamily: "fam-us"},
+			name:         "replaying a consumed token revokes its whole family",
+			refreshToken: "valid",
+			expected:     expected{errorCode: http.StatusForbidden, revokedFamily: "fam-ok"},
 		},
 		{
-			name:     "rejects an expired token",
-			input:    input{UserId: int(users[0].ID), RefreshToken: "expired"},
-			expected: expected{errorCode: http.StatusForbidden},
+			name:         "reusing a used token revokes the whole family",
+			refreshToken: "used",
+			expected:     expected{errorCode: http.StatusForbidden, revokedFamily: "fam-us"},
 		},
 		{
-			name:     "rejects a revoked token",
-			input:    input{UserId: int(users[0].ID), RefreshToken: "revoked"},
-			expected: expected{errorCode: http.StatusForbidden},
+			name:         "rejects an expired token",
+			refreshToken: "expired",
+			expected:     expected{errorCode: http.StatusForbidden},
 		},
 		{
-			name:     "rejects an unknown token",
-			input:    input{UserId: int(users[0].ID), RefreshToken: "ghost"},
-			expected: expected{errorCode: http.StatusNotFound},
+			name:         "rejects a revoked token",
+			refreshToken: "revoked",
+			expected:     expected{errorCode: http.StatusForbidden},
 		},
 		{
-			name:     "rejects an empty token",
-			input:    input{UserId: int(users[0].ID), RefreshToken: ""},
-			expected: expected{errorCode: http.StatusNotFound},
+			name:         "rejects an unknown token",
+			refreshToken: "ghost",
+			expected:     expected{errorCode: http.StatusNotFound},
 		},
 		{
-			name:     "rejects an admin's refresh token",
-			input:    input{UserId: int(users[3].ID), RefreshToken: "admin-token"},
-			expected: expected{errorCode: http.StatusNotFound},
+			name:         "rejects an empty token",
+			refreshToken: "",
+			expected:     expected{errorCode: http.StatusNotFound},
 		},
 		{
-			name:     "rejects a token whose owner is soft deleted",
-			input:    input{UserId: int(users[2].ID), RefreshToken: "deleted-token"},
-			expected: expected{errorCode: http.StatusNotFound},
+			name:         "rejects an admin's refresh token",
+			refreshToken: "admin-token",
+			expected:     expected{errorCode: http.StatusNotFound},
+		},
+		{
+			name:         "rejects a token whose owner is soft deleted",
+			refreshToken: "deleted-token",
+			expected:     expected{errorCode: http.StatusNotFound},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// 1. Previous data.
+			beforeUsers := f.UserQuery.GetAllUsers()
+			beforeTokens := f.UserQuery.GetAllRefreshTokens()
+			startAt := helpers.TimeNow()
 
-			initialCount := f.UserQuery.CountRefreshTokens()
-			before := f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
-			startTs := helpers.TimeNow()
-
+			// 2. Run it.
 			got := f.Service.Refresh(context.Background(), &userSvc.RefreshIn{
 				Trace:        fixture.TestTrace(),
-				RefreshToken: tt.input.RefreshToken,
+				RefreshToken: tt.refreshToken,
 			})
 			assertEqual(t, "Refresh() success", tt.expected.success, got.Success)
 			assertEqual(t, "Refresh() error code", tt.expected.errorCode, got.ErrorCode)
 
-			after := f.UserQuery.FindRefreshTokensByUserID(uint(tt.input.UserId))
+			// 3. Check everything that might have changed.
+			afterTokens := f.UserQuery.GetAllRefreshTokens()
+			wantTokens := maps.Clone(beforeTokens)
+			for id, tk := range beforeTokens {
+				if tk.FamilyID == tt.expected.revokedFamily {
+					wantTokens[id] = expectRevoked(t, startAt, tk, afterTokens[id])
+				}
+			}
+			if tt.expected.success == true {
+				assertEqual(t, "ExpireIn", int(constants.AccessTTL.Seconds()), got.ExpireIn)
+				claims := parseUserClaims(t, got.AccessToken)
+				assertEqual(t, "claims.ID", tt.expected.user.ID, claims.ID)
+				assertEqual(t, "claims.Email", tt.expected.user.Email, claims.Email)
+				assertEqual(t, "claims.Role", tt.expected.user.Role, claims.Role)
+				assertEqual(t, "claims.Issuer", testJwtIssuer, claims.Issuer)
 
-			if tt.expected.success == false {
-				assertEqual(t, "RefreshTokenCount", initialCount, f.UserQuery.CountRefreshTokens())
+				// The old token is consumed and a new one joins its family.
+				used := tt.expected.usedToken
+				wantTokens[used] = expectUsed(t, startAt, beforeTokens[used], afterTokens[used])
+				inserted := insertedRows(beforeTokens, afterTokens)
+				assertEqual(t, "inserted refresh tokens", 1, len(inserted))
+				assertNewRefreshToken(t, startAt, inserted[0], tt.expected.user.ID, got.RefreshToken)
+				assertEqual(t, "new token FamilyID", beforeTokens[used].FamilyID, inserted[0].FamilyID)
+				wantTokens[inserted[0].ID] = inserted[0]
+			} else {
 				assertEqual(t, "AccessToken", "", got.AccessToken)
 				assertEqual(t, "RefreshToken", "", got.RefreshToken)
-				if tt.expected.revokedFamily != "" {
-					found := false
-					for _, tk := range after {
-						if tk.FamilyID == tt.expected.revokedFamily {
-							found = true
-							assertTrue(t, "family token revoked", tk.RevokedAt != nil)
-						}
-					}
-					assertTrue(t, "family has tokens", found)
-					return
-				}
-				// Nothing else changed: usage and revocation state are identical.
-				for i := range before {
-					assertEqual(t, "UsedAt unchanged", before[i].UsedAt == nil, after[i].UsedAt == nil)
-					assertEqual(t, "RevokedAt unchanged", before[i].RevokedAt == nil, after[i].RevokedAt == nil)
-				}
-				return
 			}
-
-			assertEqual(t, "RefreshTokenCount", initialCount+1, f.UserQuery.CountRefreshTokens())
-			assertEqual(t, "ExpireIn", int(constants.AccessTTL.Seconds()), got.ExpireIn)
-
-			claims := parseUserClaims(t, got.AccessToken)
-			assertEqual(t, "claims.ID", uint(tt.input.UserId), claims.ID)
-			assertEqual(t, "claims.Email", "alice@test.com", claims.Email)
-			assertEqual(t, "claims.Role", "User", claims.Role)
-			assertEqual(t, "claims.Issuer", testJwtIssuer, claims.Issuer)
-
-			old := findTokenByRaw(after, tt.input.RefreshToken)
-			assertTrue(t, "old token is consumed", old != nil && old.UsedAt != nil)
-			assertNil(t, "old token RevokedAt", old.RevokedAt)
-
-			rotated := findTokenByRaw(after, got.RefreshToken)
-			if rotated == nil {
-				t.Fatal("rotated refresh token is not stored")
-			}
-			assertTrue(t, "new token differs", got.RefreshToken != tt.input.RefreshToken)
-			assertEqual(t, "rotated FamilyID", old.FamilyID, rotated.FamilyID)
-			assertNil(t, "rotated UsedAt", rotated.UsedAt)
-			assertNil(t, "rotated RevokedAt", rotated.RevokedAt)
-			assertWithin(t, "rotated ExpireAt", startTs.Add(constants.RefreshTTL), *rotated.ExpireAt, time.Minute)
+			assertEqual(t, "refresh tokens", wantTokens, afterTokens)
+			assertEqual(t, "users", beforeUsers, f.UserQuery.GetAllUsers())
 		})
 	}
 }

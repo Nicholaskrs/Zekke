@@ -56,8 +56,8 @@ type UserRow struct {
 
 // SeedUser creates one user.
 //
-//	seedUser(t, db, userRow{})                  // all defaults
-//	seedUser(t, db, userRow{Role: "Admin"})
+//	f.SeedUser(t, fixture.UserRow{})                  // all defaults
+//	f.SeedUser(t, fixture.UserRow{Role: "Admin"})
 func (u *UserFixture) SeedUser(t *testing.T, row UserRow) *model.User {
 	t.Helper()
 
@@ -159,7 +159,8 @@ type FcmTokenRow struct {
 	Token  string
 }
 
-// SeedFcmTokens creates one FCM token per row, in order.
+// SeedFcmTokens creates one FCM token per row, in order, and returns them in
+// the same order.
 func (u *UserFixture) SeedFcmTokens(t *testing.T, rows []FcmTokenRow) []*model.FcmToken {
 	t.Helper()
 
@@ -185,9 +186,11 @@ func (u *UserFixture) SeedFcmTokens(t *testing.T, rows []FcmTokenRow) []*model.F
 // =====================================================================
 
 // SeedAdminPrivilegeGroup assigns an existing privilege group to a user.
-func (u *UserFixture) SeedAdminPrivilegeGroup(t *testing.T, userID uint, group string) {
+func (u *UserFixture) SeedAdminPrivilegeGroup(t *testing.T, userID uint, group string) *model.UserPrivilegeGroup {
 	t.Helper()
-	mustCreate(t, u.db, &model.UserPrivilegeGroup{UserID: userID, PrivilegeGroupCode: group}, "user privilege group")
+	userGroup := &model.UserPrivilegeGroup{UserID: userID, PrivilegeGroupCode: group}
+	mustCreate(t, u.db, userGroup, "user privilege group")
+	return userGroup
 }
 
 // =====================================================================
@@ -195,13 +198,15 @@ func (u *UserFixture) SeedAdminPrivilegeGroup(t *testing.T, userID uint, group s
 // =====================================================================
 
 // SeedRole creates a user role that Register accepts.
-func (u *UserFixture) SeedRole(t *testing.T, code string) {
+func (u *UserFixture) SeedRole(t *testing.T, code string) *model.Role {
 	t.Helper()
 
 	currTime := helpers.TimeNow()
-	mustCreate(t, u.db, &model.Role{
+	role := &model.Role{
 		Code:        code,
 		Description: code,
 		Timestamp:   &model.Timestamp{CreatedTs: currTime, LastUpdatedTs: currTime},
-	}, "role")
+	}
+	mustCreate(t, u.db, role, "role")
+	return role
 }

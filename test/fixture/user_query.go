@@ -1,10 +1,11 @@
 package fixture
 
 import (
-	"template-go/data/model"
 	"testing"
 
 	"gorm.io/gorm"
+
+	"template-go/data/model"
 )
 
 type UserQuery struct {
@@ -98,4 +99,60 @@ func (q *UserQuery) FindByUsername(username string) *model.User {
 		return nil
 	}
 	return &user
+}
+
+// GetAllUsers returns every user row, soft deleted ones included, by ID.
+func (q *UserQuery) GetAllUsers() map[uint]model.User {
+	var rows []model.User
+	if err := q.db.Find(&rows).Error; err != nil {
+		q.t.Fatal(err)
+		return nil
+	}
+	result := make(map[uint]model.User, len(rows))
+	for _, r := range rows {
+		result[r.ID] = r
+	}
+	return result
+}
+
+// GetAllRoles returns every role row by code.
+func (q *UserQuery) GetAllRoles() map[string]model.Role {
+	var rows []model.Role
+	if err := q.db.Find(&rows).Error; err != nil {
+		q.t.Fatal(err)
+		return nil
+	}
+	result := make(map[string]model.Role, len(rows))
+	for _, r := range rows {
+		result[r.Code] = r
+	}
+	return result
+}
+
+// GetAllRefreshTokens returns every refresh token row by ID.
+func (q *UserQuery) GetAllRefreshTokens() map[uint]model.RefreshToken {
+	var rows []model.RefreshToken
+	if err := q.db.Find(&rows).Error; err != nil {
+		q.t.Fatal(err)
+		return nil
+	}
+	result := make(map[uint]model.RefreshToken, len(rows))
+	for _, r := range rows {
+		result[r.ID] = r
+	}
+	return result
+}
+
+// GetAllFcmTokens returns every FCM token row by ID.
+func (q *UserQuery) GetAllFcmTokens() map[uint]model.FcmToken {
+	var rows []model.FcmToken
+	if err := q.db.Find(&rows).Error; err != nil {
+		q.t.Fatal(err)
+		return nil
+	}
+	result := make(map[uint]model.FcmToken, len(rows))
+	for _, r := range rows {
+		result[r.ID] = r
+	}
+	return result
 }

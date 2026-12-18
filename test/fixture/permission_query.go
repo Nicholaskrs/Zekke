@@ -141,3 +141,19 @@ func (q *PermissionQuery) DeletePrivilegeGroupPrivilege(group, privilege string)
 		q.t.Fatal(err)
 	}
 }
+
+// GetAllPrivileges returns every privilege code, sorted.
+func (q *PermissionQuery) GetAllPrivileges() []string {
+	q.t.Helper()
+
+	var rows []model.Privilege
+	if err := q.db.Order("privilege, id").Find(&rows).Error; err != nil {
+		q.t.Fatal(err)
+		return nil
+	}
+	result := make([]string, 0, len(rows))
+	for _, r := range rows {
+		result = append(result, r.Privilege)
+	}
+	return result
+}

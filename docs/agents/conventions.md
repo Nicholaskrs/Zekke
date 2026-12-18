@@ -243,8 +243,11 @@ See [workflows/writing-tests.md](workflows/writing-tests.md). In short:
 service behavior is tested against a real PostgreSQL (Testcontainers) in
 `test/service`, table-driven, with fixtures from `test/fixture`, Moq mocks for
 other modules' services, and the small assert helpers in
-`test/service/assertions_test.go` (no testify). Pure units (`base/`, `api/`,
-`server/`) have plain `_test.go` files next to the code.
+`test/service/assertions_test.go` (no testify). Data is seeded once per test
+and the cases run in order; IDs come from what the seed helpers return; the
+`t.Run` body has no case-specific branches; and every case checks every table
+the service touches, directly or not. Pure units
+(`base/`, `api/`, `server/`) have plain `_test.go` files next to the code.
 
 ## Security habits
 
