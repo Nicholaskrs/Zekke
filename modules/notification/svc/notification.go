@@ -33,19 +33,19 @@ func (service *NotificationServiceImpl) SendPushNotification(ctx context.Context
 	if in.Title == "" {
 		service.logger.Warn(in.Trace).Msg("Title is empty")
 		resp.ErrorMessage = "Title is empty"
-		resp.ErrorCode = http.StatusUnprocessableEntity
+		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
 	if in.Body == "" {
 		service.logger.Warn(in.Trace).Msg("Body is empty")
 		resp.ErrorMessage = "Body is empty"
-		resp.ErrorCode = http.StatusUnprocessableEntity
+		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
 	if in.UserID == 0 {
 		service.logger.Warn(in.Trace).Msg("UserID is empty")
 		resp.ErrorMessage = "UserID is empty"
-		resp.ErrorCode = http.StatusUnprocessableEntity
+		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
 

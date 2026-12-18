@@ -1,7 +1,6 @@
 package database
 
 import (
-	"fmt"
 	"template-go/base/constants"
 	"template-go/base/helpers"
 	"template-go/core/telemetry/logger"
@@ -44,14 +43,14 @@ func initSeeder(DB *gorm.DB, password string, log logger.Logger) (err error) {
 		for _, p := range privileges {
 			priv := model.Privilege{Privilege: p}
 			if err := tx.Where(model.Privilege{Privilege: p}).FirstOrCreate(&priv).Error; err != nil {
-				return fmt.Errorf("seed privilege %q: %w", p, err)
+				return helpers.Wrap(err)
 			}
 		}
 
 		// 2. Admin privilege group (role)
 		group := model.PrivilegeGroup{Code: superUserGroup, Description: "Administrator"}
 		if err := tx.Where(model.PrivilegeGroup{Code: superUserGroup}).FirstOrCreate(&group).Error; err != nil {
-			return fmt.Errorf("seed privilege group: %w", err)
+			return helpers.Wrap(err)
 		}
 
 		// 3. Link privileges to the admin group
@@ -61,14 +60,14 @@ func initSeeder(DB *gorm.DB, password string, log logger.Logger) (err error) {
 				PrivilegeGroupCode: superUserGroup,
 				Privilege:          p,
 			}).FirstOrCreate(&link).Error; err != nil {
-				return fmt.Errorf("seed group privilege %q: %w", p, err)
+				return helpers.Wrap(err)
 			}
 		}
 
 		// 4. Super user
 		hashed, err := helpers.HashPassword(password)
 		if err != nil {
-			return fmt.Errorf("hash password: %w", err)
+			return helpers.Wrap(err)
 		}
 
 		now := helpers.TimeNow()
@@ -86,13 +85,13 @@ func initSeeder(DB *gorm.DB, password string, log logger.Logger) (err error) {
 		}
 		// Only created if no user with this username exists; an existing user is left untouched.
 		if err := tx.Where(model.User{Username: superUserUsername}).FirstOrCreate(&user).Error; err != nil {
-			return fmt.Errorf("seed super user: %w", err)
+			return helpers.Wrap(err)
 		}
 
 		// 5. Assign the user to the admin group (user_id is unique, so one group per user)
 		userGroup := model.UserPrivilegeGroup{UserID: user.ID, PrivilegeGroupCode: superUserGroup}
 		if err := tx.Where(model.UserPrivilegeGroup{UserID: user.ID}).FirstOrCreate(&userGroup).Error; err != nil {
-			return fmt.Errorf("assign user to group: %w", err)
+			return helpers.Wrap(err)
 		}
 
 		// 6. create new user role.
@@ -101,7 +100,7 @@ func initSeeder(DB *gorm.DB, password string, log logger.Logger) (err error) {
 			Description: "Normal User",
 		}
 		if err := tx.Where(model.Role{Code: "User"}).FirstOrCreate(&userRole).Error; err != nil {
-			return fmt.Errorf("create user role: %w", err)
+			return helpers.Wrap(err)
 		}
 
 		return nil

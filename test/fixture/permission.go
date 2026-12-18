@@ -76,14 +76,33 @@ func (p *PermissionFixture) SeedPrivilegeGroupPrivileges(t *testing.T, rows []Pr
 	return privileges
 }
 
-func (p *PermissionFixture) SeedUserPrivilegeGroup(t *testing.T, userID uint, group string) *model.UserPrivilegeGroup {
+// UserPrivilegeGroupRow assigns a privilege group to a user. The user lives in
+// the user module, so UserID is a plain number here.
+type UserPrivilegeGroupRow struct {
+	UserID             uint
+	PrivilegeGroupCode string
+}
+
+// SeedUserPrivilegeGroup assigns one privilege group to a user.
+func (p *PermissionFixture) SeedUserPrivilegeGroup(t *testing.T, row UserPrivilegeGroupRow) *model.UserPrivilegeGroup {
 	t.Helper()
 	userGroup := &model.UserPrivilegeGroup{
-		UserID:             userID,
-		PrivilegeGroupCode: group,
+		UserID:             row.UserID,
+		PrivilegeGroupCode: row.PrivilegeGroupCode,
 	}
 	mustCreate(t, p.db, userGroup, "user privilege group")
 	return userGroup
+}
+
+// SeedUserPrivilegeGroups creates one assignment per row, in order, and returns
+// them in the same order.
+func (p *PermissionFixture) SeedUserPrivilegeGroups(t *testing.T, rows []UserPrivilegeGroupRow) []*model.UserPrivilegeGroup {
+	t.Helper()
+	userGroups := make([]*model.UserPrivilegeGroup, 0, len(rows))
+	for _, row := range rows {
+		userGroups = append(userGroups, p.SeedUserPrivilegeGroup(t, row))
+	}
+	return userGroups
 }
 
 // SeedPrivilege creates a privilege that can be assigned to groups.
@@ -92,4 +111,15 @@ func (p *PermissionFixture) SeedPrivilege(t *testing.T, code string) *model.Priv
 	privilege := &model.Privilege{Privilege: code}
 	mustCreate(t, p.db, privilege, "privilege")
 	return privilege
+}
+
+// SeedPrivileges creates one privilege per code, in order, and returns them in
+// the same order.
+func (p *PermissionFixture) SeedPrivileges(t *testing.T, codes []string) []*model.Privilege {
+	t.Helper()
+	privileges := make([]*model.Privilege, 0, len(codes))
+	for _, code := range codes {
+		privileges = append(privileges, p.SeedPrivilege(t, code))
+	}
+	return privileges
 }

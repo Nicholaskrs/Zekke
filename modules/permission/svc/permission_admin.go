@@ -154,7 +154,7 @@ func (i *PermissionAdminServiceImpl) InsertNewPrivilegeGroup(ctx context.Context
 	}
 	if exists == true {
 		resp.ErrorMessage = "PrivilegeGroup already exists"
-		resp.ErrorCode = http.StatusConflict
+		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
 
@@ -248,7 +248,7 @@ func (i *PermissionAdminServiceImpl) AssignPrivilegeToGroup(ctx context.Context,
 	}
 	if alreadyAssigned == true {
 		resp.ErrorMessage = "Privilege is already assigned to the group"
-		resp.ErrorCode = http.StatusConflict
+		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
 

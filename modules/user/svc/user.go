@@ -161,7 +161,7 @@ func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn)
 
 	if isUserExists == true {
 		resp.ErrorMessage = "username already exists"
-		resp.ErrorCode = http.StatusUnprocessableEntity
+		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
 
@@ -173,7 +173,7 @@ func (i *UserServiceImpl) Register(ctx context.Context, paramIn *UserRegisterIn)
 
 	if isEmailExists == true {
 		resp.ErrorMessage = "email already exists"
-		resp.ErrorCode = http.StatusUnprocessableEntity
+		resp.ErrorCode = http.StatusBadRequest
 		return resp
 	}
 

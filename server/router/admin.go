@@ -2,7 +2,7 @@ package routes
 
 import (
 	"context"
-	"errors"
+	"template-go/base/helpers"
 	"template-go/core"
 	"template-go/modules/permission"
 	"template-go/modules/user"
@@ -33,7 +33,7 @@ func adminSessionLookup(service userSvc.UserAdminService) middleware.AdminSessio
 			UserAdminId: adminID,
 		})
 		if out.Success == false {
-			return "", false, errors.New(out.ErrorMessage)
+			return "", false, helpers.Err(out.ErrorMessage)
 		}
 		return out.PrivilegeGroup, out.IsActive, nil
 	}
