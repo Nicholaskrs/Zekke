@@ -68,25 +68,27 @@ func assertWithin(t *testing.T, name string, want, got time.Time, delta time.Dur
 	}
 }
 
-// assertSetByCall fails unless got was set by the call under test: not before
-// startAt, which the test takes right before the call.
-func assertSetByCall(t *testing.T, name string, startAt, got time.Time) {
+// assertTimeNotBefore fails unless got is set and not before earliest. Use it
+// for times the call sets, with earliest = the startAt taken right before the
+// call (plus the TTL, for an expiry). got may be a nullable column.
+func assertTimeNotBefore[T time.Time | *time.Time](t *testing.T, name string, earliest time.Time, got T) {
 	t.Helper()
+	var value time.Time
+	switch v := any(got).(type) {
+	case *time.Time:
+		if v == nil {
+			t.Fatalf("%s is NULL, want not before %v", name, earliest)
+		}
+		value = *v
+	case time.Time:
+		value = v
+	}
 	// PostgreSQL stores microseconds, so a time written right at startAt can
 	// round to just below a nanosecond startAt.
-	earliest := startAt.Truncate(time.Microsecond)
-	if got.Before(earliest) == true {
-		t.Fatalf("%s = %v, want set by the call (not before %v)", name, got, earliest)
+	earliest = earliest.Truncate(time.Microsecond)
+	if value.Before(earliest) == true {
+		t.Fatalf("%s = %v, want not before %v", name, value, earliest)
 	}
-}
-
-// assertPtrSetByCall is assertSetByCall for a nullable column.
-func assertPtrSetByCall(t *testing.T, name string, startAt time.Time, got *time.Time) {
-	t.Helper()
-	if got == nil {
-		t.Fatalf("%s is NULL, want set by the call", name)
-	}
-	assertSetByCall(t, name, startAt, *got)
 }
 
 // insertedRows returns the rows of after whose key is not in before: the rows

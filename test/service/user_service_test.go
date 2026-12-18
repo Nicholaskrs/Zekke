@@ -44,17 +44,17 @@ func assertNewRefreshToken(t *testing.T, startAt time.Time, row model.RefreshTok
 	assertNotEmpty(t, "new token FamilyID", row.FamilyID)
 	assertNil(t, "new token UsedAt", row.UsedAt)
 	assertNil(t, "new token RevokedAt", row.RevokedAt)
-	assertPtrSetByCall(t, "new token ExpireAt", startAt.Add(constants.RefreshTTL), row.ExpireAt)
-	assertSetByCall(t, "new token CreatedTs", startAt, row.Timestamp.CreatedTs)
-	assertSetByCall(t, "new token LastUpdatedTs", startAt, row.Timestamp.LastUpdatedTs)
+	assertTimeNotBefore(t, "new token ExpireAt", startAt.Add(constants.RefreshTTL), row.ExpireAt)
+	assertTimeNotBefore(t, "new token CreatedTs", startAt, row.Timestamp.CreatedTs)
+	assertTimeNotBefore(t, "new token LastUpdatedTs", startAt, row.Timestamp.LastUpdatedTs)
 }
 
 // expectUsed checks that the call consumed a refresh token and returns the row
 // it should now be: before, with UsedAt and LastUpdatedTs set by the call.
 func expectUsed(t *testing.T, startAt time.Time, before, after model.RefreshToken) model.RefreshToken {
 	t.Helper()
-	assertPtrSetByCall(t, "UsedAt", startAt, after.UsedAt)
-	assertSetByCall(t, "LastUpdatedTs", startAt, after.Timestamp.LastUpdatedTs)
+	assertTimeNotBefore(t, "UsedAt", startAt, after.UsedAt)
+	assertTimeNotBefore(t, "LastUpdatedTs", startAt, after.Timestamp.LastUpdatedTs)
 	before.UsedAt = after.UsedAt
 	before.Timestamp = &model.Timestamp{CreatedTs: before.Timestamp.CreatedTs, LastUpdatedTs: after.Timestamp.LastUpdatedTs}
 	return before
@@ -64,8 +64,8 @@ func expectUsed(t *testing.T, startAt time.Time, before, after model.RefreshToke
 // it should now be: before, with RevokedAt and LastUpdatedTs set by the call.
 func expectRevoked(t *testing.T, startAt time.Time, before, after model.RefreshToken) model.RefreshToken {
 	t.Helper()
-	assertPtrSetByCall(t, "RevokedAt", startAt, after.RevokedAt)
-	assertSetByCall(t, "LastUpdatedTs", startAt, after.Timestamp.LastUpdatedTs)
+	assertTimeNotBefore(t, "RevokedAt", startAt, after.RevokedAt)
+	assertTimeNotBefore(t, "LastUpdatedTs", startAt, after.Timestamp.LastUpdatedTs)
 	before.RevokedAt = after.RevokedAt
 	before.Timestamp = &model.Timestamp{CreatedTs: before.Timestamp.CreatedTs, LastUpdatedTs: after.Timestamp.LastUpdatedTs}
 	return before
@@ -314,8 +314,8 @@ func TestUserService_Register(t *testing.T) {
 				assertEqual(t, "inserted FullName", tt.input.FullName, user.FullName)
 				assertEqual(t, "inserted Role", tt.input.UserRole, user.Role)
 				assertNil(t, "inserted DeletedAt", user.DeletedAt)
-				assertSetByCall(t, "inserted CreatedTs", startAt, user.Timestamp.CreatedTs)
-				assertSetByCall(t, "inserted LastUpdatedTs", startAt, user.Timestamp.LastUpdatedTs)
+				assertTimeNotBefore(t, "inserted CreatedTs", startAt, user.Timestamp.CreatedTs)
+				assertTimeNotBefore(t, "inserted LastUpdatedTs", startAt, user.Timestamp.LastUpdatedTs)
 				wantUsers[user.ID] = user
 			}
 			assertEqual(t, "users", wantUsers, afterUsers)
@@ -491,8 +491,8 @@ func TestUserService_InsertFcmToken(t *testing.T) {
 				token := inserted[0]
 				assertEqual(t, "inserted UserID", tt.userID, token.UserID)
 				assertEqual(t, "inserted FcmToken", tt.token, token.FcmToken)
-				assertSetByCall(t, "inserted CreatedTs", startAt, token.Timestamp.CreatedTs)
-				assertSetByCall(t, "inserted LastUpdatedTs", startAt, token.Timestamp.LastUpdatedTs)
+				assertTimeNotBefore(t, "inserted CreatedTs", startAt, token.Timestamp.CreatedTs)
+				assertTimeNotBefore(t, "inserted LastUpdatedTs", startAt, token.Timestamp.LastUpdatedTs)
 				wantTokens[token.ID] = token
 			}
 			assertEqual(t, "fcm tokens", wantTokens, afterTokens)

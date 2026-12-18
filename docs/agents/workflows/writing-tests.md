@@ -107,8 +107,8 @@ mocked; which tables those are depends on the service.
 
 Take `startAt := helpers.TimeNow()` right before the call. A time the call
 sets (created, updated, deleted, used, revoked) must not be before `startAt`:
-check it with `assertSetByCall(t, name, startAt, got)` (or
-`assertPtrSetByCall` for a nullable column). For an expiry, check against
+check it with `assertTimeNotBefore(t, name, startAt, got)`, which takes a
+`time.Time` or a nullable `*time.Time`. For an expiry, check against
 `startAt.Add(ttl)`. Times nobody changed must be exactly equal to their
 previous value. Don't compare with tolerance windows or `time.Now()`.
 
@@ -153,7 +153,7 @@ seedUsers := f.SeedUsers(t, []fixture.UserRow{ ... })
   `go generate ./test/mocks`. Never edit generated mock files by hand.
 - **Assertions** (`test/service/assertions_test.go`): `assertEqual(t, name, want, got)`,
   `assertTrue`, `assertFalse`, `assertNil`, `assertNotEmpty`, `assertWithin`,
-  `assertSetByCall`, `assertPtrSetByCall`, and `insertedRows(before, after)`
+  `assertTimeNotBefore`, and `insertedRows(before, after)`
   for the rows a call added. No testify. Add a helper there if you need a new
   kind of check.
 - **Trace**: pass `fixture.TestTrace()` as `Trace`.
@@ -229,7 +229,7 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 			wantUsers := maps.Clone(beforeUsers)
 			if tt.expected.deletedUser != 0 {
 				deleted := afterUsers[tt.expected.deletedUser]
-				assertPtrSetByCall(t, "DeletedAt", startAt, deleted.DeletedAt)
+				assertTimeNotBefore(t, "DeletedAt", startAt, deleted.DeletedAt)
 				user := beforeUsers[tt.expected.deletedUser]
 				user.DeletedAt = deleted.DeletedAt
 				wantUsers[tt.expected.deletedUser] = user

@@ -591,8 +591,8 @@ func TestUserAdminService_RegisterNewAdmin(t *testing.T) {
 				assertEqual(t, "inserted FullName", tt.input.FullName, user.FullName)
 				assertEqual(t, "inserted Role", constants.RoleAdmin, user.Role)
 				assertNil(t, "inserted DeletedAt", user.DeletedAt)
-				assertSetByCall(t, "inserted CreatedTs", startAt, user.Timestamp.CreatedTs)
-				assertSetByCall(t, "inserted LastUpdatedTs", startAt, user.Timestamp.LastUpdatedTs)
+				assertTimeNotBefore(t, "inserted CreatedTs", startAt, user.Timestamp.CreatedTs)
+				assertTimeNotBefore(t, "inserted LastUpdatedTs", startAt, user.Timestamp.LastUpdatedTs)
 				wantUsers[user.ID] = user
 			}
 			assertEqual(t, "users", wantUsers, afterUsers)
@@ -1108,7 +1108,7 @@ func TestUserAdminService_DeleteUser(t *testing.T) {
 			wantUsers := maps.Clone(beforeUsers)
 			if tt.expected.deletedUser != 0 {
 				deleted := afterUsers[tt.expected.deletedUser]
-				assertPtrSetByCall(t, "DeletedAt", startAt, deleted.DeletedAt)
+				assertTimeNotBefore(t, "DeletedAt", startAt, deleted.DeletedAt)
 				user := beforeUsers[tt.expected.deletedUser]
 				user.DeletedAt = deleted.DeletedAt
 				wantUsers[tt.expected.deletedUser] = user
